@@ -88,6 +88,7 @@ export type TabMenuProps = TabModeProps | GroupModeProps;
 export default function TabMenu(props: TabMenuProps) {
   const t = useT();
   const menuRef = useRef<HTMLDivElement>(null);
+  const [groupView, setGroupView] = useState<"menu" | "confirm_delete">("menu");
   const [pos, setPos] = useState({ top: props.anchor.bottom + 4, left: props.anchor.left });
 
   // Держим меню внутри окна: сначала прикидываем от якоря, потом поправляем по размерам
@@ -108,7 +109,7 @@ export default function TabMenu(props: TabMenuProps) {
     }
 
     setPos((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
-  }, [props]);
+  }, [props, groupView]);
 
   // Клик снаружи и Escape закрывают меню
   useEffect(() => {
@@ -119,7 +120,13 @@ export default function TabMenu(props: TabMenuProps) {
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (groupView === "confirm_delete") {
+          setGroupView("menu");
+        } else {
+          onClose();
+        }
+      }
     }
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -128,7 +135,7 @@ export default function TabMenu(props: TabMenuProps) {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [props]);
+  }, [props, groupView]);
 
   /** Строка группы: одна на блок выделения и на блок одной вкладки. */
   const groupRow = (group: TabGroup, onPick: (groupId: string) => void) => (
@@ -152,7 +159,7 @@ export default function TabMenu(props: TabMenuProps) {
       ref={menuRef}
       role="menu"
       style={{ top: pos.top, left: pos.left }}
-      className="fixed z-50 min-w-[190px] max-w-[260px] rounded-lg border border-graphite-800 bg-graphite-900 p-1 shadow-xl"
+      className="fixed z-50 min-w-[220px] max-w-[280px] rounded-xl border border-graphite-700 bg-graphite-900 p-1.5 text-graphite-100 shadow-2xl"
       onContextMenu={(e) => e.preventDefault()}
     >
       {props.kind === "tab" ? (
@@ -256,6 +263,34 @@ export default function TabMenu(props: TabMenuProps) {
             </>
           )}
         </>
+      ) : groupView === "confirm_delete" ? (
+        <div className="p-1 space-y-2.5">
+          <div className="text-[12px] font-semibold text-graphite-100">
+            {t("tabs.deleteGroupTitle")}
+          </div>
+          <div className="rounded-lg border border-bad/30 bg-bad/10 p-2 text-[11px] leading-snug text-bad">
+            {t("tabs.deleteGroupBody")}
+          </div>
+          <div className="flex items-center justify-end gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setGroupView("menu")}
+              className="rounded-md border border-graphite-700 px-2.5 py-1 text-xs text-graphite-300 hover:bg-graphite-800 transition"
+            >
+              {t("tabs.cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                props.onDelete();
+                props.onClose();
+              }}
+              className="rounded-md bg-bad px-3 py-1 text-xs font-medium text-white hover:bg-bad/90 transition shadow-sm"
+            >
+              {t("tabs.deleteGroupConfirm")}
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <button
@@ -325,10 +360,7 @@ export default function TabMenu(props: TabMenuProps) {
           <button
             type="button"
             role="menuitem"
-            onClick={() => {
-              props.onDelete();
-              props.onClose();
-            }}
+            onClick={() => setGroupView("confirm_delete")}
             className={DANGER_CLASS}
           >
             <Icon name="trash" size={12} className="shrink-0" />

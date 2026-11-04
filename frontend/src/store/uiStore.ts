@@ -281,6 +281,9 @@ export const useUiStore = create<UiState>()(
           if (explicit) return { tabs: dedupeTabs([...s.tabs, tab]) };
           // Закреплённая вкладка живёт вне групп: группа ей не нужна
           if (tab.pinned === true) return { tabs: pinnedFirst(dedupeTabs([...s.tabs, tab])) };
+          if (s.autoGroupMode === "none") {
+            return { tabs: dedupeTabs([...s.tabs, tab]) };
+          }
           const resolved = resolveAutoGroup(tab, contextOf(tab, opts?.chartType), s.autoGroupMode, s.groups);
           const created: WorkspaceTab = { ...tab, groupId: resolved.groupId };
           return { tabs: pinnedFirst(dedupeTabs([...s.tabs, created])), groups: resolved.groups };
@@ -304,6 +307,12 @@ export const useUiStore = create<UiState>()(
             // Открепление:
             if (tab.groupId) {
               // Вкладка в группе: остаётся в той же группе, просто снимает статус закрепления
+              const unpinned = { ...tab } as WorkspaceTab;
+              delete unpinned.pinned;
+              const tabs = s.tabs.map((t, i) => (i === index ? unpinned : t));
+              return { tabs };
+            }
+            if (s.autoGroupMode === "none") {
               const unpinned = { ...tab } as WorkspaceTab;
               delete unpinned.pinned;
               const tabs = s.tabs.map((t, i) => (i === index ? unpinned : t));

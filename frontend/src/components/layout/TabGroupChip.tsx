@@ -10,7 +10,6 @@ import { useT, tabsLabel } from "@/i18n/useT";
 import { tabHref, useUiStore } from "@/store/uiStore";
 import type { TabGroup } from "@/lib/tabGroups";
 import Icon from "@/components/ui/Icon";
-import ConfirmDialog from "./ConfirmDialog";
 import TabMenu, { anchorAt, type MenuAnchor } from "./TabMenu";
 
 /** Готовые классы Tailwind на каждый цвет: склейка имён в рантайме не попадает в сборку. */
@@ -71,8 +70,6 @@ export default function TabGroupChip({
 
   const [draft, setDraft] = useState(group.name);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
-  // Подтверждение нужно только разрушительному удалению: оно закрывает вкладки группы
-  const [confirming, setConfirming] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countLabel = tabsLabel(locale, memberCount);
@@ -225,23 +222,12 @@ export default function TabGroupChip({
           onColor={(color) => setGroupColor(group.id, color)}
           onToggleCollapse={() => toggleGroupCollapsed(group.id)}
           onDissolve={() => dissolveGroup(group.id)}
-          onDelete={() => setConfirming(true)}
-          onClose={() => setMenu(null)}
-        />
-      )}
-      {confirming && (
-        <ConfirmDialog
-          title={t("tabs.deleteGroupTitle")}
-          body={t("tabs.deleteGroupBody")}
-          confirmLabel={t("tabs.deleteGroupConfirm")}
-          cancelLabel={t("tabs.cancel")}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => {
-            setConfirming(false);
+          onDelete={() => {
             const next = deleteGroupAndCloseTabs(group.id);
             // Активная вкладка была в группе — уводим на ту, что стала активной
             if (activeMember) router.push(next ? tabHref(next) : "/");
           }}
+          onClose={() => setMenu(null)}
         />
       )}
     </>

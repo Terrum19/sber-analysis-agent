@@ -522,7 +522,7 @@ test("tabWidthBudget: за плашки и закреплённые отвели
 });
 
 test("autoGroupSpecOf: режимы, источник данных и запасной путь в «Прочее»", () => {
-  assert.deepEqual(AUTO_GROUP_MODES, ["type", "dataset"]);
+  assert.deepEqual(AUTO_GROUP_MODES, ["type", "dataset", "none"]);
   assert.equal(DEFAULT_AUTO_GROUP_MODE, "type");
 
   assert.deepEqual(autoGroupSpecOf({ kind: "session", id: "s1" }, "type"), {
@@ -690,4 +690,23 @@ test("moveTabsToGroup: закреплённые вкладки можно пер
   assert.equal(moved[1].pinned, true);
   assert.equal(moved[2].groupId, undefined);
 });
+
+test("regroupTabs: режим none убирает автоматические группы, сохраняя пользовательские", () => {
+  const manual: TabGroup = { id: "g-manual", name: "Моя", color: "blue", collapsed: false, order: 0 };
+  const autoSession: TabGroup = { id: "auto-session", name: "Чаты", color: "green", collapsed: false, auto: "session", order: 1 };
+  const tabs: TabLike[] = [
+    { kind: "session", id: "s1", groupId: "auto-session" },
+    { kind: "session", id: "s2", groupId: "auto-session" },
+    { kind: "artifact", id: "a1", groupId: "g-manual" },
+  ];
+  const out = regroupTabs(tabs, [manual, autoSession], "none", () => ({}));
+  // вкладки из auto-session вышли из группы
+  assert.equal(out.tabs[0].groupId, undefined);
+  assert.equal(out.tabs[1].groupId, undefined);
+  // вкладка из пользовательской группы осталась в ней
+  assert.equal(out.tabs[2].groupId, "g-manual");
+  // автоматическая группа исчезла, пользовательская осталась
+  assert.deepEqual(out.groups.map((group) => group.id), ["g-manual"]);
+});
+
 

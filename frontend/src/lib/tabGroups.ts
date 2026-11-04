@@ -23,9 +23,9 @@ export type AutoGroupKind = "session" | "chart" | "table" | "dashboard" | "other
 export const AUTO_GROUP_KINDS: readonly AutoGroupKind[] = ["session", "chart", "table", "dashboard", "other"];
 
 /** По какому признаку раскладывать вкладки по автоматическим группам. */
-export type AutoGroupMode = "type" | "dataset";
+export type AutoGroupMode = "type" | "dataset" | "none";
 
-export const AUTO_GROUP_MODES: readonly AutoGroupMode[] = ["type", "dataset"];
+export const AUTO_GROUP_MODES: readonly AutoGroupMode[] = ["type", "dataset", "none"];
 
 export const DEFAULT_AUTO_GROUP_MODE: AutoGroupMode = "type";
 
@@ -348,10 +348,17 @@ export function regroupTabs<T extends TabLike>(
   for (const tab of list) {
     const current = tab?.groupId;
     let target: string | undefined;
-    if (tab?.pinned === true && current && manualIds.has(current)) target = current;
-    else if (tab?.pinned === true) target = undefined;
-    else if (current && manualIds.has(current)) target = current;
-    else target = ensureAutoGroup(autoGroupSpecOf(tab, mode, ctxOf(tab)));
+    if (mode === "none") {
+      target = current && manualIds.has(current) ? current : undefined;
+    } else if (tab?.pinned === true && current && manualIds.has(current)) {
+      target = current;
+    } else if (tab?.pinned === true) {
+      target = undefined;
+    } else if (current && manualIds.has(current)) {
+      target = current;
+    } else {
+      target = ensureAutoGroup(autoGroupSpecOf(tab, mode, ctxOf(tab)));
+    }
 
     if (target ? current === target : !current) {
       nextTabs.push(tab);
