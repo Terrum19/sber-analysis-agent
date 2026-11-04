@@ -647,3 +647,13 @@ def test_second_round_marks_closed_issues_ok():
     period = next(c for c in final.checks if c.id == "period")
     assert (final.verdict, outliers.status, period.status) == ("ok", "ok", "ok")
     assert all(not check.evidence for check in final.checks)
+
+
+def test_caveat_on_wording_becomes_a_rewrite():
+    wording = ReviewIssue(check="claims", message="в заголовке выборка описана не по плану")
+    assert settle(review("caveat", wording)).verdict == "fix_insight"
+    # Во втором раунде переписывать уже нельзя: остаётся оговорка.
+    assert settle(review("caveat", wording), round=2).verdict == "caveat"
+    # Оговорка по данным, а не по формулировке, остаётся оговоркой.
+    data = ReviewIssue(check="nulls", message="у части задач нет даты начала")
+    assert settle(review("caveat", data)).verdict == "caveat"
