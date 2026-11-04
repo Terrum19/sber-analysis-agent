@@ -133,7 +133,7 @@ export default function ChatPanel({ sessionId }: Props) {
   const switchSessionTable = useSessionStore((s) => s.switchSessionTable);
   const bindSession = useSessionStore((s) => s.bindSession);
   const updateBrief = useSessionStore((s) => s.updateBrief);
-  useTableBrief(database?.id, activeTable);
+  const briefPolling = useTableBrief(database?.id, activeTable);
   const suggestions = activeBrief?.suggested_questions?.length
     ? activeBrief.suggested_questions
     : [t("chat.suggest1"), t("chat.suggest2")];
@@ -738,7 +738,13 @@ export default function ChatPanel({ sessionId }: Props) {
             )}
             {activeBrief && (
               <div className="mt-4">
-                <TableBriefCard brief={activeBrief} />
+                <TableBriefCard
+                  brief={briefPolling.brief ?? activeBrief}
+                  stalled={briefPolling.stalled}
+                  onRetry={database?.demo ? undefined : briefPolling.retry}
+                  onUpload={database?.demo ? undefined : briefPolling.upload}
+                  retryError={briefPolling.retryError}
+                />
               </div>
             )}
             <div className="mt-6 flex flex-col items-start gap-1">

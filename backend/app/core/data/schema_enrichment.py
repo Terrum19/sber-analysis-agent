@@ -19,7 +19,7 @@
 import hashlib
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import openai
@@ -148,15 +148,22 @@ class SchemaEnricher:
         comments: dict[str, str] | None = None,
         document: str | None = None,
         run: str | None = None,
+        on_progress: Callable[[int, int], None] | None = None,
+        force: bool = False,
     ) -> list[ColumnEnrichment]:
         """Записать в паспорт названия и описания колонок из описания таблицы.
 
         comments — описания колонок из источника (BaseConnector.column_comments),
         document — текст документа-описания. Без них ничего не меняется.
         LLM вызывается только для документа и вне db.lock: на время ответа
-        модели DuckDB не блокируется. Возвращает записи всех колонок в
-        порядке таблицы. run — запуск переноса (ProfileMemory.begin_description):
-        если таблицу подключили заново, ничего не пишется.
+        модели DuckDB не блокируется. Каждая пачка колонок сохраняется сразу,
+        как LLM её разобрала: агент и карточка таблицы видят названия, не
+        дожидаясь остальных. Возвращает записи всех колонок в порядке таблицы.
+        run — запуск переноса (ProfileMemory.begin_description): если таблицу
+        подключили заново, больше ничего не пишется. on_progress(обработано,
+        всего) — после каждой сохранённой пачки; колонки, которые не менялись,
+        считаются обработанными сразу. force — обработать заново все колонки
+        с описанием, даже не изменившиеся («Описать заново»).
 
         Raises:
             LookupError: профиля таблицы нет — ingest.attach ещё не вызывался.
@@ -184,20 +191,33 @@ class SchemaEnricher:
             if document is None:
                 # Без документа меняется только комментарий: название из
                 # документа остаётся, описание уступает новому комментарию.
-                if record.fingerprint is None or previous_comment(record) != comment:
+                if force or record.fingerprint is None or previous_comment(record) != comment:
                     current = fingerprint(column, comment, None)
                     drafts.append(Draft(column, comment, current, title=record.title))
                 continue
             current = fingerprint(column, comment, document)
-            if record.fingerprint != current:
+            if force or record.fingerprint != current:
                 drafts.append(Draft(column, comment, current))
         self.llm_available = True
-        if document is not None:
-            await self.extract(drafts, document)
+        total = len(profile.columns)
+        processed = total - len(drafts)
+        if on_progress is not None:
+            on_progress(processed, total)
+
+        def store(group: list[Draft]) -> None:
+            nonlocal processed
+            with self.db.lock:
+                self.check_run(table, run)
+                self.memory.save_enrichment(table, [draft.record() for draft in group])
+            processed += len(group)
+            if on_progress is not None:
+                on_progress(processed, total)
+
+        if document is None or not drafts:
+            store(drafts)
+        else:
+            await self.extract(drafts, document, store)
         fresh = {draft.name: draft.record() for draft in drafts}
-        with self.db.lock:
-            self.check_run(table, run)
-            self.memory.save_enrichment(table, list(fresh.values()))
         return [fresh.get(column.name, saved[column.name]) for column in profile.columns]
 
     def check_run(self, table: str, run: str | None) -> None:
@@ -205,8 +225,13 @@ class SchemaEnricher:
         if run is not None and self.memory.load_description_run(table) != run:
             raise Superseded(table)
 
-    async def extract(self, drafts: list[Draft], document: str) -> None:
-        """Названия и описания колонок из документа (промпт column_extract)."""
+    async def extract(
+        self, drafts: list[Draft], document: str, store: Callable[[list[Draft]], None]
+    ) -> None:
+        """Названия и описания колонок из документа (промпт column_extract).
+
+        store — сохранить разобранную пачку, сразу после ответа LLM на неё.
+        """
         limit = settings.enrich_document_max_chars
         if len(document) > limit:
             logger.warning("Документ-описание длиннее %d символов обрезан", limit)
@@ -222,6 +247,7 @@ class SchemaEnricher:
             for draft in group:
                 if not draft.failed:
                     draft.accept(answers[draft.name])
+            store(group)
 
     async def ask(self, prompt: str, group: list[Draft]) -> dict[str, ColumnEnrichment]:
         """Ответ LLM по колонкам пачки; колонки без ответа помечаются отказом."""

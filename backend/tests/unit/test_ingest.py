@@ -1,10 +1,14 @@
 import duckdb
+import httpx
+import openai
 import pytest
 
 from app.core.data import ingest
 from app.core.data.connectors.base import BaseConnector
 from app.core.data.connectors.csv import CSVConnector
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.llm import usage
+from app.core.llm.usage import llm_scope, record_usage, start_call, track_usage
 from app.core.memory.profile_memory import ProfileMemory
 
 
@@ -37,6 +41,17 @@ class FakeLLM:
                 ]
             }
         )
+
+
+@pytest.fixture(autouse=True)
+def fresh_progress(monkeypatch):
+    """Ход описания с чистого листа; счётчик токенов теста не остаётся следующим."""
+    monkeypatch.setattr(ingest, "_progress", {})
+    monkeypatch.setattr(ingest, "_sources", {})
+    monkeypatch.setattr(ingest, "_summarizing", set())
+    yield
+    usage._usage.set(None)
+    usage._scope.set(None)
 
 
 @pytest.fixture
@@ -159,3 +174,87 @@ def test_attach_rolls_back_connector_on_read_error(db, monkeypatch) -> None:
     assert connector.rolled_back
     assert db.user_tables() == []
     assert ProfileMemory(db).load_profile("orders") is None
+
+
+class SummaryLLM:
+    """Описание таблицы: тратит 10 токенов промпта и 5 ответа или недоступна."""
+
+    def __init__(self, down: bool = False) -> None:
+        self.down = down
+
+    async def complete_structured(self, system: str, user: str, schema):
+        if self.down:
+            raise openai.APIConnectionError(request=httpx.Request("POST", "http://llm"))
+        record_usage({"prompt_tokens": 10, "completion_tokens": 5})
+        return schema(display_name="Заказы", summary="Передо мной заказы.")
+
+
+def started(db, connector) -> ingest.DescribeJob:
+    with db.lock:
+        tables = list(ingest.attach(connector, db))
+        return ingest.mark_pending(connector, db, tables, None)
+
+
+async def test_progress_goes_through_stages_with_tokens(db) -> None:
+    connector = CommentedConnector({"orders": {"id": "Номер"}, "users": {}})
+    job = started(db, connector)
+    assert [ingest.progress(table).stage for table in ("orders", "users")] == ["queued", "queued"]
+    assert ingest.describing("orders")
+    track_usage(ingest.usage_sink(job))
+    await ingest.describe(connector, db, ["orders", "users"], job=job)
+    orders = ingest.progress("orders")
+    assert (orders.stage, orders.columns_done, orders.columns_total) == ("columns", 2, 2)
+    assert ingest.progress("users").stage == "queued"
+    await ingest.summarize(db, ["orders", "users"], SummaryLLM(), job=job)
+    assert [ingest.progress(table).stage for table in ("orders", "users")] == ["done", "done"]
+    assert orders.tokens == {"summary": (10, 5, False)}
+    assert set(orders.stage_ms) == {"columns", "summary"}
+    assert orders.total_ms() >= orders.stage_ms["summary"]
+    assert orders.error is None
+    assert not ingest.describing("orders")
+    assert ingest.source("orders") == (connector, None)
+
+
+async def test_unavailable_llm_fails_summary_of_every_table(db) -> None:
+    job = started(db, CommentedConnector({"orders": {}, "users": {}}))
+    await ingest.summarize(db, ["orders", "users"], SummaryLLM(down=True), job=job)
+    for table in ("orders", "users"):
+        assert ingest.progress(table).stage == "done"
+        assert ingest.progress(table).error == ("summary", "unavailable", None)
+
+
+class SilentLLM:
+    async def complete_structured(self, system: str, user: str, schema):
+        return schema.model_validate({"columns": []})
+
+
+async def test_unparsed_columns_are_reported(db) -> None:
+    connector = CommentedConnector({"orders": {}})
+    with db.lock:
+        ingest.attach(connector, db)
+        job = ingest.mark_pending(connector, db, ["orders"], "orders — заказы")
+    await ingest.describe(connector, db, ["orders"], "orders — заказы", SilentLLM(), job=job)
+    assert ingest.progress("orders").error == ("columns", "unparsed", 2)
+    assert ProfileMemory(db).load_description_status("orders") == "failed"
+
+
+async def test_reattach_starts_new_progress(db) -> None:
+    connector = CommentedConnector({"orders": {}})
+    first = started(db, connector)
+    with db.lock:
+        second = ingest.mark_pending(connector, db, ["orders"], None)
+    await ingest.summarize(db, ["orders"], SummaryLLM(), job=first)
+    assert first.progress["orders"].stage == "done"
+    assert ingest.progress("orders") is second.progress["orders"]
+    assert ingest.progress("orders").stage == "queued"
+
+
+def test_stage_tokens_are_live_while_llm_writes(db) -> None:
+    job = started(db, CommentedConnector({"orders": {}}))
+    track_usage(ingest.usage_sink(job))
+    with llm_scope(phase="orders", stage="summary"):
+        call = start_call()
+    call.tick()
+    assert ingest.progress("orders").tokens["summary"] == (0, 1, True)
+    call.finish({"prompt_tokens": 7, "completion_tokens": 3})
+    assert ingest.progress("orders").tokens["summary"] == (7, 3, False)

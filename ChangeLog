@@ -1,3 +1,64 @@
+2026-11-04  thebulkapro  <saitbatalovbulat200@gmail.com>
+
+	Ход описания таблицы в карточке и строка загрузки CSV (#285, D-11).
+	* backend/app/core/data/ingest.py (DescribeProgress, progress)
+	(describing, keep_source, source, replace_document, usage_sink): Новые.
+	Ход фонового описания по таблицам: этап, колонки n из N, время этапов,
+	токены (пока модель пишет — оценка по стриму), ошибка этапа.
+	(DescribeJob.progress, DescribeJob.force): Ход каждой таблицы переноса;
+	«Описать заново».  (describe, summarize): Этапы и ошибки — в ход
+	описания, вызовы LLM — в llm_scope таблицы и этапа.
+	(mark_pending): Ход «в очереди», источник и документ для повтора; force.
+	* backend/app/core/data/schema_enrichment.py (SchemaEnricher.enrich):
+	Пачка колонок сохраняется сразу после ответа LLM; on_progress; force.
+	* backend/app/core/data/overview.py (describe_dataset): force — заново
+	и по тому же паспорту.
+	(SchemaEnricher.extract): store — сохранить пачку.
+	* backend/app/core/data/restore.py (restore_source): Источник БД
+	запоминается для повтора описания.
+	* backend/app/api/routes/datasources.py (redescribe): Новый,
+	POST /tables/{table}/describe — «Повторить», с force — «Описать
+	заново».  (upload_description): Новый, POST /tables/{table}/description
+	— документ-описание к подключённой таблице.  (csv_source, table_source):
+	Новые.
+	(attach_csv): Документ-описание — в description.txt.
+	(_describe_tables): Токены описания (track_usage с ingest.usage_sink),
+	ошибка переноса — в ход описания.  (brief): progress.
+	* backend/app/api/schemas/datasource.py (DescribeProgressOut)
+	(DescribeError, StageTokens, ColumnNote): Новые.
+	(TableBrief): column_kinds, column_notes, progress.
+	* frontend/src/components/chat/TableBriefCard.tsx: Этапы описания с
+	галочками, временем и живыми токенами; после конца — строка «Описание
+	готово за … · N токенов» с этапами по клику; «Повторить» / «Описать
+	заново», «Загрузить описание», «нет документа», виды колонок, список
+	перенесённых названий колонок.
+	* frontend/src/hooks/useTableBrief.ts: Опрос раз в 2 с, пока идёт
+	описание, не дольше 5 мин (stalled); ход описания — карточке напрямую,
+	в стор — только другие изменения; retry, upload.
+	* frontend/src/api/client.ts (attachCsv): Ход отправки файлов
+	(XMLHttpRequest).  (retryDescribeTable, uploadTableDescription): Новые.
+	* frontend/src/components/modals/CsvUploadModal.tsx: Новый.  Окно
+	загрузки CSV, как у подключения БД: файлы и необязательный
+	документ-описание одним запросом, ход загрузки.
+	* frontend/src/hooks/useCsvUpload.ts (upload): Файлы и описание из
+	окна.  (uploadLabel): Новый.  «Передаю файл: N%» → «Читаю и проверяю
+	таблицу…».
+	* frontend/src/store/uiStore.ts (csvModalOpen, setCsvModalOpen): Новые.
+	* frontend/src/components/modals/DescriptionFileField.tsx: Новый.  Поле
+	документа-описания — файлом, общее для окон CSV и БД.
+	* frontend/src/components/layout/LeftSidebar.tsx,
+	frontend/src/components/welcome/WelcomeScreen.tsx: «Загрузить CSV»
+	открывает окно загрузки; строка подключения БД; описание БД — файлом,
+	а не текстом.
+	* frontend/src/components/chat/ChatPanel.tsx: Карточке — stalled и
+	«Повторить».
+	* frontend/src/types/datasource.ts, frontend/src/i18n/dictionary.ts:
+	Типы и строки.
+	* docs/data_connectors.md: progress, column_kinds, column_notes,
+	повтор описания, загрузка документа.
+	* backend/tests/unit/test_ingest.py, test_schema_enrichment.py,
+	test_datasources_api.py, test_overview.py: Тесты того же.
+
 2026-10-31  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
 
 	Стрим ответа, токены по шагам и плиткам, Markdown в чате (из #266).

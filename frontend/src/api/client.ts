@@ -364,6 +364,40 @@ export async function getTableBrief(table: string): Promise<TableBrief> {
   }
 }
 
+/**
+ * Описать таблицу заново: force=false — «Повторить» то, что не удалось, force=true —
+ * «Описать заново» всё. 409 — описание ещё идёт или источник не найден.
+ */
+export async function retryDescribeTable(table: string, force = false): Promise<TableBrief> {
+  if (isMockMode()) {
+    return mockBrief(table);
+  }
+  try {
+    const query = force ? "?force=true" : "";
+    const res = await fetch(`${API}/datasources/tables/${encodeURIComponent(table)}/describe${query}`, { method: "POST" });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** Документ-описание к подключённой таблице: бэкенд сохраняет его и описывает таблицу заново. */
+export async function uploadTableDescription(table: string, file: File): Promise<TableBrief> {
+  if (isMockMode()) {
+    return mockBrief(table);
+  }
+  try {
+    const body = new FormData();
+    body.append("description", file);
+    const res = await fetch(`${API}/datasources/tables/${encodeURIComponent(table)}/description`, { method: "POST", body });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
 /** PATCH /api/datasources/tables/{table}: название таблицы для пользователя; имя в SQL прежнее. */
 export async function renameTableApi(table: string, displayName: string): Promise<TableBrief> {
   if (isMockMode()) {
@@ -573,16 +607,32 @@ export function streamChat(
 /**
  * Загрузить один или несколько сырых CSV (multipart-поле files).
  * description — необязательный документ-описание данных в том же multipart.
+ * onUpload — сколько процентов файлов передано: XMLHttpRequest, потому что fetch
+ * не сообщает о ходе отправки. 100 — файлы переданы, бэкенд читает и профилирует таблицы.
  */
-export async function attachCsv(files: File[], description?: File | null): Promise<Datasource> {
+export async function attachCsv(
+  files: File[],
+  description?: File | null,
+  onUpload?: (percent: number) => void,
+): Promise<Datasource> {
   if (isMockMode()) {
     return mockAttachCsv(files);
   }
+  const body = new FormData();
+  for (const file of files) body.append("files", file);
+  if (description) body.append("description", description);
+  const res = await new Promise<Response>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API}/datasources/csv`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onUpload?.(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.upload.onload = () => onUpload?.(100);
+    xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+    xhr.onerror = () => reject(new ApiError(0, "Network error"));
+    xhr.send(body);
+  });
   try {
-    const body = new FormData();
-    for (const file of files) body.append("files", file);
-    if (description) body.append("description", description);
-    const res = await fetch(`${API}/datasources/csv`, { method: "POST", body });
     if (!res.ok) throw await parseApiError(res);
     return await res.json();
   } catch (err) {
