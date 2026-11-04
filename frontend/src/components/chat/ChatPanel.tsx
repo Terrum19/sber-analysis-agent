@@ -855,6 +855,11 @@ export default function ChatPanel({ sessionId }: Props) {
                     data={m.clarification}
                     active={!streaming && m.id === activeClarificationId}
                     onSkip={() => sendQuestion(t("chat.skipStep"), RECOVERY_SKIP_STEP)}
+                    // План не собрался (A-23): тот же вопрос заново, карточка заменяется ответом
+                    onRetry={() => {
+                      const question = messages.slice(0, i).reverse().find((x) => x.role === "user")?.content;
+                      if (question) sendQuestion(question, { isRetry: true, messageIdToReplace: m.id });
+                    }}
                     // step_id < 0 — план пуст, бэкенд не ждёт уточнения: это новый вопрос
                     onAnswer={(text) => sendQuestion(text, (m.clarification?.step_id ?? 0) >= 0 ? text : undefined)}
                   />
