@@ -216,13 +216,22 @@ class Execution:
     findings: dict[int, list[StepFinding]] = field(default_factory=dict)
 
 
+# Отклонённый валидатором план (A-23): вопрос понятен, ошиблась модель.
+PLAN_FAILED = "Не получилось составить план расчёта. Попробуйте ещё раз — обычно со второй попытки получается."
+RETRY = "Повторить"
+
+
 class ClarificationNeeded(Exception):
     """Исключение: шаг не прошёл после N попыток, нужен уточняющий ответ пользователя."""
 
-    def __init__(self, step_id: int, error: str, suggestions: list[str]) -> None:
+    def __init__(
+        self, step_id: int, error: str, suggestions: list[str], reason: str | None = None
+    ) -> None:
         self.step_id = step_id
         self.error = error
         self.suggestions = suggestions
+        # Причина для журнала хода («почему не получилось?»), если подробнее текста карточки.
+        self.reason = reason or error
         super().__init__(error)
 
 
@@ -663,7 +672,7 @@ class AgentOrchestrator:
                 yield event
             question, execution = await task
         except ClarificationNeeded as exc:
-            memory.finish_turn("clarification", reason=exc.error)
+            memory.finish_turn("clarification", reason=exc.reason)
             yield {
                 "type": "clarification_needed",
                 "data": {
@@ -1024,10 +1033,14 @@ class AgentOrchestrator:
         try:
             plan = await self.planner.plan(question, context)
         except PlanInvalid as exc:
+            # Вопрос понятен — ошиблась модель (A-23): просим не переформулировать,
+            # а повторить; ошибки валидатора пользователю ничего не скажут — в лог.
+            logger.warning("план отклонён, предлагаем повтор: %s", "; ".join(exc.errors))
             raise ClarificationNeeded(
                 step_id=-1,
-                error="Не удалось составить корректный план: " + "; ".join(exc.errors),
-                suggestions=["Переформулировать вопрос"],
+                error=PLAN_FAILED,
+                suggestions=[RETRY],
+                reason="Не удалось составить корректный план: " + "; ".join(exc.errors),
             ) from exc
         logger.info("план за %.1f с: %s", time.perf_counter() - started_at, describe_plan(plan))
         return plan
