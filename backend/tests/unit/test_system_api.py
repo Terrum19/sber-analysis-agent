@@ -172,6 +172,25 @@ def test_clean_temp_tables(test_system_client):
     assert resp2.json()["dropped_count"] == 0
 
 
+def test_clean_temp_tables_preserves_keep(test_system_client, monkeypatch):
+    client, _, db = test_system_client
+
+    db.execute("CREATE TABLE deals (id INT)")
+    db.execute("CREATE TABLE temp_result_v1 AS SELECT * FROM deals")
+    db.execute("CREATE TABLE temp_result_v2 AS SELECT * FROM deals")
+
+    # Mock collect_keep to protect temp_result_v1
+    monkeypatch.setattr("app.api.routes.system.collect_keep", lambda: {"temp_result_v1"})
+
+    resp = client.post("/api/system/clean-temp-tables")
+    assert resp.status_code == 200
+    assert resp.json()["dropped_count"] == 1
+
+    tables = [row["name"] for row in db.query("SHOW TABLES")]
+    assert "temp_result_v1" in tables
+    assert "temp_result_v2" not in tables
+
+
 def test_runtime_config_get_and_patch(test_system_client):
     client, store, _ = test_system_client
 

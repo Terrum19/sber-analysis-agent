@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from app.api.schemas.system import (
 )
 from app.config import settings
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.data.result_retention import collect_keep
 from app.core.llm import ollama_setup
 from app.core.system.store import SystemSettingsStore, get_system_store
 from app.core.tools.codegen import sandbox_available
@@ -178,9 +180,13 @@ async def test_sandbox() -> SandboxTestResponse:
             from app.core.sandbox.wasm_runtime import WASMSandbox
 
             sandbox = WASMSandbox(timeout_s=5, mem_mb=settings.wasm_mem_mb)
-            res = await sandbox.run_python("result = 1 + 1")
+            test_code = "import pandas as pd\nresult = pd.DataFrame({'status': ['ok']})"
+            if asyncio.iscoroutinefunction(sandbox.run_python):
+                res = await sandbox.run_python(test_code)
+            else:
+                res = await asyncio.to_thread(sandbox.run_python, test_code)
             latency = int((time.perf_counter() - start) * 1000)
-            if res.get("status") == "ok":
+            if res.get("ok") or res.get("status") == "ok":
                 return SandboxTestResponse(
                     status="ok",
                     execution_time_ms=max(1, latency),
@@ -230,7 +236,8 @@ async def test_sandbox() -> SandboxTestResponse:
 async def clean_temp_tables(
     db: Annotated[DuckDBManager, Depends(_get_db)],
 ) -> CleanTempResponse:
-    """Удалить временные промежуточные таблицы шагов из аналитической базы DuckDB."""
+    """Удалить временные неиспользуемые промежуточные таблицы шагов из аналитической базы DuckDB."""
+    keep = collect_keep()
     with db.lock:
         rows = db.query(
             "SELECT table_name FROM information_schema.tables "
@@ -239,6 +246,8 @@ async def clean_temp_tables(
         dropped_count = 0
         for r in rows:
             tname = r["table_name"]
+            if tname in keep:
+                continue
             db.execute(f'DROP TABLE IF EXISTS "{tname}"')
             dropped_count += 1
 

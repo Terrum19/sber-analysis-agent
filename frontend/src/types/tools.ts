@@ -29,7 +29,11 @@ export interface ToolItem {
   return_type?: string;
   created_at?: number;
   updated_at?: number;
+  load_error?: string;
 }
+
+export const MIN_PLANNER_STEPS = 3;
+export const MAX_PLANNER_STEPS = 25;
 
 export interface CreateToolPayload {
   name: string;

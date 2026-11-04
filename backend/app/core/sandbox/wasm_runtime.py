@@ -164,6 +164,12 @@ class WASMSandbox:
         with _slots:
             return self._spawn(code, Path(workdir).resolve())
 
+    def run_python(self, code: str) -> dict:
+        """Выполнить фрагмент Python-кода в изолированном временном workspace."""
+        with self.workspace() as workdir:
+            (workdir / INPUT_FILE).write_text("x\n1\n", encoding="utf-8")
+            return self.run(code, workdir)
+
     def _spawn(self, code: str, workdir: Path) -> dict:
         limit = self.limit_mb()
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:

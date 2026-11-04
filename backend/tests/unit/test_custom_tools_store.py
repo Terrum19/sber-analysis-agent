@@ -244,3 +244,28 @@ def test_load_custom_tools_skips_builtin_collision_and_errors(temp_store: Custom
         )
     loaded = load_custom_tools_into_registry(temp_store)
     assert len(loaded) == 0
+    from app.core.tools.store import get_tool_load_error
+
+    assert get_tool_load_error("aggregate") is not None
+    assert get_tool_load_error("invalid_sql_tool") is not None
+
+
+def test_create_duplicate_tool_raises_tool_already_exists_error(temp_store: CustomToolStore):
+    from app.core.tools.store import ToolAlreadyExistsError
+
+    t1 = CustomToolRecord(
+        name="unique_tool",
+        description="First",
+        implementation_type="sql",
+        code="SELECT * FROM {input_table}",
+    )
+    temp_store.create(t1)
+
+    t2 = CustomToolRecord(
+        name="unique_tool",
+        description="Duplicate",
+        implementation_type="sql",
+        code="SELECT * FROM {input_table}",
+    )
+    with pytest.raises(ToolAlreadyExistsError, match="уже существует"):
+        temp_store.create(t2)

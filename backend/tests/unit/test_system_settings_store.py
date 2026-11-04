@@ -188,3 +188,42 @@ def test_tools_versioning(temp_system_store):
     # Corrupted version falls back to 0.0
     temp_system_store.set("custom_tools_updated_at", "not_a_float")
     assert temp_system_store.get_tools_version() == 0.0
+
+
+def test_system_settings_memory_store():
+    from app.core.system.store import SystemSettingsStore
+
+    mem_store = SystemSettingsStore(":memory:")
+    mem_store.set("foo", "bar")
+    assert mem_store.get("foo") == "bar"
+
+    mem_store.set_agent_max_steps(15)
+    assert mem_store.get_agent_max_steps() == 15
+
+
+def test_alias_canonical_resolution_and_sync(temp_system_store):
+    from app.core.tools.registry import tool_registry
+
+    # 1. Disabling via alias resolves to canonical tool
+    temp_system_store.set_builtin_tool_enabled("funnel-drop-off", False)
+    disabled = temp_system_store.get_disabled_builtin_tools()
+    assert "funnel_drop_off" in disabled
+    assert "funnel-drop-off" not in disabled
+    assert tool_registry.get_tool("funnel_drop_off").enabled() is False
+
+    # 2. Enabling canonical tool re-enables it cleanly
+    temp_system_store.set_builtin_tool_enabled("funnel_drop_off", True)
+    assert "funnel_drop_off" not in temp_system_store.get_disabled_builtin_tools()
+    assert tool_registry.get_tool("funnel_drop_off").enabled() is True
+
+    # 3. sync_if_needed
+    tool_registry._synced_version = 0.0
+    tool_registry.sync_if_needed(system_store=temp_system_store)
+    assert tool_registry._synced_version == temp_system_store.get_tools_version()
+
+
+def test_system_settings_memory_store_rollback():
+    mem_store = SystemSettingsStore(":memory:")
+    with pytest.raises(RuntimeError, match="simulated failure"), mem_store._connect() as conn:
+        conn.execute("CREATE TABLE dummy (id INT)")
+        raise RuntimeError("simulated failure")

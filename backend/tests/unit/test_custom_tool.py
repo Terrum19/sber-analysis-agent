@@ -54,6 +54,8 @@ def test_validate_code_syntax_sql():
     validate_code_syntax("sql", "SELECT * FROM {input_table} WHERE id > 0")
     validate_code_syntax("sql", "SELECT * FROM $input_table")
     validate_code_syntax("sql", "WITH cte AS (SELECT * FROM {input_table}) SELECT * FROM cte")
+    # 'DROP' inside string literal should NOT trigger forbidden error
+    validate_code_syntax("sql", "SELECT * FROM {input_table} WHERE status = 'DROP'")
 
     # Missing input table
     with pytest.raises(ValueError, match="SQL-шаблон должен содержать плейсхолдер {input_table}"):
@@ -234,6 +236,17 @@ def test_format_sql_template_substring_safety_and_unknown_placeholders():
     # Unknown placeholder test
     with pytest.raises(ValueError, match="незаполненные или неизвестные плейсхолдеры"):
         format_sql_template("SELECT {unknown_field} FROM {input_table}", "items", {}, [])
+
+    # Empty list[column] test
+    with pytest.raises(
+        ValueError, match="Список колонок для аргумента 'cols' не может быть пустым"
+    ):
+        format_sql_template(
+            "SELECT {cols} FROM {input_table}",
+            "items",
+            {"cols": []},
+            [ArgumentDef(name="cols", type="list[column]")],
+        )
 
 
 def test_custom_tool_sql_execution():

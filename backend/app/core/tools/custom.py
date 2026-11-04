@@ -199,7 +199,15 @@ def validate_risk_confirmed(risk_confirmed: bool) -> None:
 
 
 def validate_safe_python_ast(tree: ast.AST) -> None:
-    """Проверить AST Python-кода на наличие опасных вызовов и импортов."""
+    """Проверить AST Python-кода на наличие опасных вызовов и импортов.
+
+    ВАЖНОЕ ПРИМЕЧАНИЕ О МОДЕЛИ БЕЗОПАСНОСТИ:
+    Данная проверка является входным фильтром синтаксиса и защитой от грубых ошибок.
+    Настоящим барьером изоляции (security boundary) является рантайм WASM/Pyodide
+    (WASMSandbox) с ограничением памяти и отсутствием системного доступа к хосту.
+    Режим fallback без песочницы (ALLOW_UNSAFE_PYTHON_FALLBACK) допускается исключительно
+    для локальной доверенной разработки.
+    """
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -258,7 +266,12 @@ def validate_code_syntax(
             )
 
         # 2. Запрет деструктивных и административных операций
-        forbidden_match = FORBIDDEN_SQL_REGEX.search(text)
+        # Вырезаем комментарии (-- и /* */) и строковые литералы, чтобы ключевые слова внутри
+        # комментариев или значений (напр. WHERE val = 'DROP') не приводили к ложным срабатываниям.
+        text_clean = re.sub(r"--[^\n]*", "", text)
+        text_clean = re.sub(r"/\*[\s\S]*?\*/", "", text_clean)
+        text_clean = re.sub(r"'(''|[^'])*'", "''", text_clean)
+        forbidden_match = FORBIDDEN_SQL_REGEX.search(text_clean)
         if forbidden_match:
             raise ValueError(
                 f"Недопустимая операция '{forbidden_match.group(0).upper()}' в SQL-инструменте. "
@@ -309,6 +322,8 @@ def format_sql_template(
             formatted = identifier(str(value))
         elif arg.type == "list[column]":
             if isinstance(value, list):
+                if not value:
+                    raise ValueError(f"Список колонок для аргумента '{key}' не может быть пустым.")
                 formatted = ", ".join(identifier(str(v)) for v in value)
             else:
                 formatted = identifier(str(value))
@@ -432,7 +447,7 @@ class CustomTool(BaseTool):
             records = db.query(f"SELECT * FROM {identifier(input_table)}")
             df = pd.DataFrame(records)
             local_scope = {"df": df, "pd": pd, **args_dict}
-            exec(full_code, {"__builtins__": __builtins__}, local_scope)  # noqa: S102
+            exec(self.code, {"__builtins__": __builtins__}, local_scope)  # noqa: S102
             result = local_scope.get("result")
             if result is None:
                 raise ValueError("Python-код должен присвоить результат переменной 'result'")

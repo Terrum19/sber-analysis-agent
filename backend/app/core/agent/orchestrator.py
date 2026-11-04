@@ -440,6 +440,7 @@ class AgentOrchestrator:
         turn_id = memory.turn_id
         set_turn_id(turn_id)
         self._mark_running(turn_id)
+        tool_registry.sync_if_needed()
         logger.info("ход начат: вопрос=%r", request.question)
 
         catalog: list[str] = []

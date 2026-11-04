@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import get_db
 from app.api.schemas.tools import (
-    ArgumentDefSchema,
     CustomToolCreateRequest,
     CustomToolUpdateRequest,
     ToolItemOut,
@@ -17,7 +16,7 @@ from app.api.schemas.tools import (
     ToolTestResponse,
 )
 from app.core.data.duckdb_manager import DuckDBManager
-from app.core.system.store import get_system_store
+from app.core.system.store import SystemSettingsStore, get_system_store
 from app.core.tools.base import identifier
 from app.core.tools.custom import (
     ArgumentDef,
@@ -27,7 +26,13 @@ from app.core.tools.custom import (
     validate_tool_name,
 )
 from app.core.tools.registry import BUILTIN_TOOL_NAMES, tool_registry
-from app.core.tools.store import CustomToolRecord, CustomToolStore
+from app.core.tools.store import (
+    CustomToolRecord,
+    CustomToolStore,
+    ToolAlreadyExistsError,
+    get_tool_load_error,
+    set_tool_load_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,11 +43,17 @@ def _get_store() -> CustomToolStore:
     return CustomToolStore()
 
 
+def _get_system_store() -> SystemSettingsStore:
+    return get_system_store()
+
+
 @router.get("", response_model=list[ToolItemOut])
 async def list_tools(
     store: Annotated[CustomToolStore, Depends(_get_store)],
+    system_store: Annotated[SystemSettingsStore, Depends(_get_system_store)],
 ) -> list[ToolItemOut]:
     """Получить список всех инструментов: встроенных и пользовательских."""
+    tool_registry.sync_if_needed(store, system_store)
     custom_records = {rec.name: rec for rec in store.list()}
     items: list[ToolItemOut] = []
 
@@ -52,6 +63,7 @@ async def list_tools(
         registered_tool = tool_registry.get_tool(name)
         enabled = registered_tool.enabled() if registered_tool is not None else rec.enabled
         sig = registered_tool.signature() if registered_tool is not None else ""
+        load_err = get_tool_load_error(name)
 
         items.append(
             ToolItemOut(
@@ -63,19 +75,11 @@ async def list_tools(
                 enabled=enabled,
                 implementation_type=rec.implementation_type,
                 code=rec.code,
-                arguments=[
-                    ArgumentDefSchema(
-                        name=arg.name,
-                        type=arg.type,
-                        description=arg.description,
-                        required=arg.required,
-                        default=arg.default,
-                    )
-                    for arg in rec.arguments
-                ],
+                arguments=rec.arguments,
                 return_type=rec.return_type,
                 created_at=rec.created_at,
                 updated_at=rec.updated_at,
+                load_error=load_err,
             )
         )
 
@@ -105,6 +109,7 @@ async def list_tools(
 async def create_tool(
     req: CustomToolCreateRequest,
     store: Annotated[CustomToolStore, Depends(_get_store)],
+    system_store: Annotated[SystemSettingsStore, Depends(_get_system_store)],
     db: Annotated[DuckDBManager, Depends(get_db)],
 ) -> ToolItemOut:
     """Создать и зарегистрировать новый пользовательский инструмент."""
@@ -127,17 +132,7 @@ async def create_tool(
         )
 
     # 3. Валидация аргументов и синтаксиса кода
-    arguments = [
-        ArgumentDef(
-            name=arg.name,
-            type=arg.type,
-            description=arg.description,
-            required=arg.required,
-            default=arg.default,
-        )
-        for arg in req.arguments
-    ]
-
+    arguments = req.arguments
     try:
         validate_code_syntax(req.implementation_type, req.code, arguments)
     except ValueError as exc:
@@ -200,11 +195,17 @@ async def create_tool(
         code=req.code,
         enabled=True,
     )
-    saved = store.create(record)
+    try:
+        saved = store.create(record)
+    except ToolAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
     # 7. Регистрируем в ToolRegistry без перезапуска
     tool_registry.register(custom_tool)
-    get_system_store().touch_tools_version()
+    system_store.touch_tools_version()
     logger.info("Пользовательский инструмент '%s' успешно зарегистрирован", req.name)
 
     return ToolItemOut(
@@ -290,9 +291,10 @@ async def test_tool(
 
 
 @router.post("/reset-builtin", response_model=list[str])
-async def reset_builtin_tools() -> list[str]:
+async def reset_builtin_tools(
+    system_store: Annotated[SystemSettingsStore, Depends(_get_system_store)],
+) -> list[str]:
     """Включить все встроенные инструменты платформы обратно."""
-    system_store = get_system_store()
     return system_store.reset_all_builtin_tools()
 
 
@@ -301,18 +303,19 @@ async def update_tool(
     name: str,
     req: CustomToolUpdateRequest,
     store: Annotated[CustomToolStore, Depends(_get_store)],
+    system_store: Annotated[SystemSettingsStore, Depends(_get_system_store)],
 ) -> ToolItemOut:
     """Обновить параметры или включить/выключить инструмент."""
-    if name in BUILTIN_TOOL_NAMES:
+    canonical_name = tool_registry.resolve_canonical_name(name)
+    if canonical_name in BUILTIN_TOOL_NAMES or name in BUILTIN_TOOL_NAMES:
         if req.description is not None or req.code is not None or req.arguments is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Параметры встроенного инструмента '{name}' не могут быть изменены.",
             )
         if req.enabled is not None:
-            system_store = get_system_store()
-            system_store.set_builtin_tool_enabled(name, req.enabled)
-        tool = tool_registry.get_tool(name)
+            system_store.set_builtin_tool_enabled(canonical_name, req.enabled)
+        tool = tool_registry.get_tool(canonical_name)
         if tool is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -342,16 +345,7 @@ async def update_tool(
 
     # Если обновляется код
     if req.code is not None:
-        arguments = [
-            ArgumentDef(
-                name=arg.name,
-                type=arg.type,
-                description=arg.description,
-                required=arg.required,
-                default=arg.default,
-            )
-            for arg in (req.arguments or record.arguments)
-        ]
+        arguments = req.arguments or record.arguments
         try:
             validate_code_syntax(record.implementation_type, req.code, arguments)
         except ValueError as exc:
@@ -360,16 +354,7 @@ async def update_tool(
 
     # Если обновляются аргументы без изменения кода — проверяем совместимость старого кода с новыми аргументами
     if req.arguments is not None:
-        new_args = [
-            ArgumentDef(
-                name=arg.name,
-                type=arg.type,
-                description=arg.description,
-                required=arg.required,
-                default=arg.default,
-            )
-            for arg in req.arguments
-        ]
+        new_args = req.arguments
         target_code = req.code or record.code
         try:
             validate_code_syntax(record.implementation_type, target_code, new_args)
@@ -398,7 +383,7 @@ async def update_tool(
         # Если тул ещё не был в реестре (например, только что добавили)
         tool_registry.register(updated.to_tool())
 
-    get_system_store().touch_tools_version()
+    system_store.touch_tools_version()
     tool_in_reg = tool_registry.get_tool(name)
     sig = tool_in_reg.signature() if tool_in_reg else ""
 
@@ -411,16 +396,7 @@ async def update_tool(
         enabled=updated.enabled,
         implementation_type=updated.implementation_type,
         code=updated.code,
-        arguments=[
-            ArgumentDefSchema(
-                name=arg.name,
-                type=arg.type,
-                description=arg.description,
-                required=arg.required,
-                default=arg.default,
-            )
-            for arg in updated.arguments
-        ],
+        arguments=updated.arguments,
         return_type=updated.return_type,
         created_at=updated.created_at,
         updated_at=updated.updated_at,
@@ -431,9 +407,11 @@ async def update_tool(
 async def delete_tool(
     name: str,
     store: Annotated[CustomToolStore, Depends(_get_store)],
+    system_store: Annotated[SystemSettingsStore, Depends(_get_system_store)],
 ) -> dict[str, str]:
     """Удалить пользовательский инструмент из базы и из реестра."""
-    if name in BUILTIN_TOOL_NAMES:
+    canonical_name = tool_registry.resolve_canonical_name(name)
+    if canonical_name in BUILTIN_TOOL_NAMES or name in BUILTIN_TOOL_NAMES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Встроенный инструмент '{name}' не может быть удалён.",
@@ -447,6 +425,7 @@ async def delete_tool(
         )
 
     tool_registry.unregister(name)
-    get_system_store().touch_tools_version()
+    set_tool_load_error(name, None)
+    system_store.touch_tools_version()
     logger.info("Пользовательский инструмент '%s' удалён из системы", name)
     return {"status": "deleted", "name": name}

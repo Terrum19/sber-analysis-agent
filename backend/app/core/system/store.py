@@ -27,10 +27,23 @@ class SystemSettingsStore:
 
     def __init__(self, sqlite_path: str | None = None) -> None:
         self._path = sqlite_path or settings.sqlite_path
+        self._mem_conn: sqlite3.Connection | None = None
+        if self._path == ":memory:":
+            self._mem_conn = sqlite3.connect(":memory:")
+            self._mem_conn.row_factory = sqlite3.Row
         self._init_db()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
+        if self._mem_conn is not None:
+            try:
+                yield self._mem_conn
+                self._mem_conn.commit()
+            except Exception:
+                self._mem_conn.rollback()
+                raise
+            return
+
         conn = sqlite3.connect(self._path)
         conn.row_factory = sqlite3.Row
         try:
@@ -107,19 +120,24 @@ class SystemSettingsStore:
 
     def set_builtin_tool_enabled(self, name: str, enabled: bool) -> None:
         """Включить или выключить встроенный инструмент платформы."""
-        if name not in BUILTIN_TOOL_NAMES:
+        canonical = tool_registry.resolve_canonical_name(name)
+        if (
+            canonical not in tool_registry.canonical_builtin_names()
+            and name not in BUILTIN_TOOL_NAMES
+        ):
             raise ValueError(f"Инструмент '{name}' не является встроенным инструментом платформы.")
 
         disabled = self.get_disabled_builtin_tools()
         if enabled:
+            disabled.discard(canonical)
             disabled.discard(name)
         else:
-            disabled.add(name)
+            disabled.add(canonical)
 
         self.set("disabled_builtin_tools", json.dumps(sorted(disabled)))
 
-        # Применяем в реестре рантайма
-        tool = tool_registry.get_tool(name)
+        # Применяем в реестре рантайма к каноническому объекту инструмента
+        tool = tool_registry.get_tool(canonical)
         if tool is not None:
             tool.set_enabled(enabled)
         self.touch_tools_version()
@@ -177,10 +195,12 @@ class SystemSettingsStore:
                 raise ValueError("Имя модели LLM не может быть пустым")
             self.set("llm_model", cleaned_model)
             settings.llm_model = cleaned_model
-            # Сбрасываем закешированную активную модель Ollama
+            # Сбрасываем закешированную активную модель Ollama и runtime-клиенты
             from app.core.llm import ollama_setup
+            from app.core.llm.client import LLMClient
 
             ollama_setup._active_model = None
+            LLMClient.reset_runtime_clients()
 
         if num_ctx is not None:
             if num_ctx < 1024 or num_ctx > 262144:
@@ -205,13 +225,17 @@ class SystemSettingsStore:
         self.touch_tools_version()
         return re_enabled
 
-    def apply_to_runtime(self) -> None:
+    def apply_to_runtime(self, registry: Any = None) -> None:
         """Применить сохранённые настройки к рантайму при старте приложения."""
+        target_reg = registry if registry is not None else tool_registry
         disabled = self.get_disabled_builtin_tools()
-        for name in disabled:
-            tool = tool_registry.get_tool(name)
-            if tool is not None:
-                tool.set_enabled(False)
+        for name, tool in target_reg.all_tools().items():
+            if not getattr(tool, "is_custom", False):
+                canonical = target_reg.resolve_canonical_name(name)
+                tool.set_enabled(canonical not in disabled)
+
+        # Применяем лимит шагов агента к settings
+        settings.agent_max_steps = self.get_agent_max_steps()
 
         # Применяем настройки LLM к settings
         llm_cfg = self.get_llm_settings()
@@ -219,8 +243,10 @@ class SystemSettingsStore:
         settings.llm_model = llm_cfg["model"]
         settings.llm_num_ctx = llm_cfg["num_ctx"]
         from app.core.llm import ollama_setup
+        from app.core.llm.client import LLMClient
 
         ollama_setup._active_model = None
+        LLMClient.reset_runtime_clients()
 
 
 _system_store_instance: SystemSettingsStore | None = None

@@ -2,61 +2,11 @@
 
 from __future__ import annotations
 
-import keyword
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator
 
-
-class ArgumentDefSchema(BaseModel):
-    name: str
-    type: Literal["column", "str", "int", "float", "bool", "list[column]"] = "str"
-    description: str = ""
-    required: bool = True
-    default: Any | None = None
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str) -> str:
-        if not isinstance(v, str) or not v.isidentifier() or keyword.iskeyword(v):
-            raise ValueError(
-                f"Имя аргумента '{v}' должно быть валидным идентификатором Python и не быть ключевым словом."
-            )
-        return v
-
-    @model_validator(mode="after")
-    def validate_default(self) -> Self:
-        if self.default is None:
-            return self
-        val = self.default
-        t = self.type
-        if t == "int":
-            if isinstance(val, bool) or not isinstance(val, int):
-                raise ValueError(
-                    f"Дефолтное значение для типа 'int' должно быть целым числом, получено {val!r}"
-                )
-        elif t == "float":
-            if isinstance(val, bool) or not isinstance(val, (int, float)):
-                raise ValueError(
-                    f"Дефолтное значение для типа 'float' должно быть числом, получено {val!r}"
-                )
-        elif t == "bool":
-            if not isinstance(val, bool):
-                raise ValueError(
-                    f"Дефолтное значение для типа 'bool' должно быть True/False, получено {val!r}"
-                )
-        elif t in ("str", "column"):
-            if not isinstance(val, str):
-                raise ValueError(
-                    f"Дефолтное значение для типа '{t}' должно быть строкой, получено {val!r}"
-                )
-        elif t == "list[column]" and (
-            not isinstance(val, list) or not all(isinstance(x, str) for x in val)
-        ):
-            raise ValueError(
-                f"Дефолтное значение для 'list[column]' должно быть списком строк, получено {val!r}"
-            )
-        return self
+from app.core.tools.custom import ArgumentDef as ArgumentDefSchema
 
 
 class ToolItemOut(BaseModel):
@@ -74,6 +24,7 @@ class ToolItemOut(BaseModel):
     return_type: str | None = None
     created_at: float | None = None
     updated_at: float | None = None
+    load_error: str | None = None
 
 
 class CustomToolCreateRequest(BaseModel):

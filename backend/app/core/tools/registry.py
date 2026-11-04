@@ -4,6 +4,8 @@
 регистрируется здесь, оркестратор о нём не знает.
 """
 
+from typing import Any
+
 from app.config import settings
 from app.core.llm.prompts.quality_rules import TOOL_HINTS
 from app.core.tools.base import BaseTool
@@ -66,6 +68,8 @@ class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, BaseTool] = {}
         self._hidden: set[str] = set()
+        self._aliases: dict[str, str] = {}
+        self._synced_version: float = 0.0
 
     def register(self, tool: BaseTool, *, visible: bool = True) -> None:
         """Зарегистрировать тул под его именем.
@@ -93,12 +97,27 @@ class ToolRegistry:
         """Register an additional planner-facing name for an existing tool."""
         self._tools[alias] = self.get(tool_name)
         self._hidden.add(alias)
+        self._aliases[alias] = tool_name
+
+    def resolve_canonical_name(self, name: str) -> str:
+        """Вернуть каноническое имя инструмента, если передан алиас."""
+        tool = self._tools.get(name)
+        if tool is not None and hasattr(tool, "name"):
+            return tool.name
+        return self._aliases.get(name, name)
+
+    def canonical_builtin_names(self) -> frozenset[str]:
+        """Канонические имена встроенных инструментов платформы (без алиасов)."""
+        return frozenset(
+            tool.name for name, tool in self._tools.items() if not getattr(tool, "is_custom", False)
+        )
 
     def unregister(self, name: str) -> bool:
         """Удалить тул из реестра. Возвращает True, если тул был зарегистрирован."""
         existed = name in self._tools
         self._tools.pop(name, None)
         self._hidden.discard(name)
+        self._aliases.pop(name, None)
         return existed
 
     def get_tool(self, name: str) -> BaseTool | None:
@@ -116,6 +135,21 @@ class ToolRegistry:
     def all_tools(self) -> dict[str, BaseTool]:
         """Все зарегистрированные инструменты."""
         return dict(self._tools)
+
+    def sync_if_needed(self, tool_store: Any = None, system_store: Any = None) -> None:
+        """Синхронизировать реестр инструментов с БД SQLite при обновлении версии в другом процессе."""
+        from app.core.system.store import SystemSettingsStore
+        from app.core.tools.store import CustomToolStore, load_custom_tools_into_registry
+
+        sys_store = system_store or SystemSettingsStore()
+        db_version = sys_store.get_tools_version()
+        if db_version <= self._synced_version:
+            return
+
+        t_store = tool_store or CustomToolStore()
+        sys_store.apply_to_runtime(registry=self)
+        load_custom_tools_into_registry(t_store, registry=self)
+        self._synced_version = db_version
 
     def planner_tools(self) -> list[BaseTool]:
         """Тулы, которые видит планировщик."""

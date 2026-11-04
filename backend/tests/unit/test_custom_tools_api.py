@@ -561,3 +561,108 @@ def test_patch_builtin_tool_missing_from_registry(test_app_client, monkeypatch):
     monkeypatch.setattr(tool_registry, "get_tool", lambda name: None)
     resp = client.patch("/api/tools/aggregate", json={"enabled": False})
     assert resp.status_code == 404
+
+
+def test_patch_builtin_alias_resolves_to_canonical(test_app_client):
+    client, _, _ = test_app_client
+    # Patch alias "funnel-drop-off" should resolve to canonical "funnel_drop_off"
+    resp = client.patch("/api/tools/funnel-drop-off", json={"enabled": False})
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "funnel_drop_off"
+    assert resp.json()["enabled"] is False
+
+    # Reset it back
+    resp2 = client.patch("/api/tools/funnel_drop_off", json={"enabled": True})
+    assert resp2.status_code == 200
+    assert resp2.json()["enabled"] is True
+
+
+def test_create_tool_race_condition_error(test_app_client, monkeypatch):
+    client, store, _ = test_app_client
+    from app.core.tools.store import ToolAlreadyExistsError
+
+    # Simulate race where store.get passed, but store.create raised ToolAlreadyExistsError
+    monkeypatch.setattr(
+        store,
+        "create",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ToolAlreadyExistsError("Race duplicate")),
+    )
+
+    resp = client.post(
+        "/api/tools",
+        json={
+            "name": "race_tool",
+            "description": "Race test",
+            "implementation_type": "sql",
+            "code": "SELECT * FROM {input_table}",
+            "risk_confirmed": True,
+        },
+    )
+    assert resp.status_code == 400
+    assert "Race duplicate" in resp.json()["detail"]
+
+
+def test_list_tools_returns_load_error(test_app_client):
+    client, store, _ = test_app_client
+
+    rec = CustomToolRecord(
+        name="failed_load_tool",
+        description="Load failed",
+        implementation_type="python",
+        code="def syntax_broken(:\n    pass",
+    )
+    store.create(rec)
+
+    resp = client.get("/api/tools")
+    assert resp.status_code == 200
+    matched = [t for t in resp.json() if t["name"] == "failed_load_tool"]
+    assert len(matched) == 1
+    assert matched[0]["load_error"] is not None
+    assert "Синтаксическая ошибка" in matched[0]["load_error"]
+
+
+def test_create_custom_tool_drop_cleanup_exception(test_app_client):
+    client, _, db = test_app_client
+    orig_execute = db.execute
+
+    def mock_execute(query, *args, **kwargs):
+        if "DROP TABLE" in query:
+            raise RuntimeError("simulated drop error")
+        return orig_execute(query, *args, **kwargs)
+
+    db.execute = mock_execute
+    payload = {
+        "name": "calc_margin_cleanup_test",
+        "description": "Calculate margin",
+        "kind": "transform",
+        "implementation_type": "sql",
+        "code": "SELECT * FROM {input_table}",
+        "arguments": [],
+        "test_first": True,
+        "test_table": "products",
+        "risk_confirmed": True,
+    }
+    resp = client.post("/api/tools", json=payload)
+    assert resp.status_code == 201
+
+
+def test_existing_tool_drop_cleanup_exception(test_app_client):
+    client, _store, db = test_app_client
+    orig_execute = db.execute
+
+    def mock_execute(query, *args, **kwargs):
+        if "DROP TABLE" in query:
+            raise RuntimeError("simulated drop error")
+        return orig_execute(query, *args, **kwargs)
+
+    db.execute = mock_execute
+    req = {
+        "implementation_type": "sql",
+        "code": "SELECT title, price FROM {input_table}",
+        "table_name": "products",
+        "arguments": [],
+        "test_arguments": {},
+    }
+    resp = client.post("/api/tools/test", json=req)
+    assert resp.status_code == 200
+    assert resp.json()["success"] is True

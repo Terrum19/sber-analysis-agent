@@ -41,6 +41,25 @@ CREATE TABLE IF NOT EXISTS custom_tools (
 CREATE INDEX IF NOT EXISTS ix_custom_tools_name ON custom_tools(name);
 """
 
+_custom_tool_load_errors: dict[str, str] = {}
+
+
+def get_tool_load_error(name: str) -> str | None:
+    """Получить текст ошибки загрузки инструмента при старте."""
+    return _custom_tool_load_errors.get(name)
+
+
+def set_tool_load_error(name: str, error: str | None) -> None:
+    """Зарегистрировать или сбросить ошибку загрузки инструмента."""
+    if error is None:
+        _custom_tool_load_errors.pop(name, None)
+    else:
+        _custom_tool_load_errors[name] = error
+
+
+class ToolAlreadyExistsError(ValueError):
+    """Инструмент с таким именем уже существует."""
+
 
 class CustomToolRecord(BaseModel):
     """Модель записи пользовательского инструмента в БД."""
@@ -56,6 +75,7 @@ class CustomToolRecord(BaseModel):
     enabled: bool = True
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time)
+    load_error: str | None = None
 
     def to_tool(self) -> CustomTool:
         """Сконвертировать запись в исполняемый CustomTool."""
@@ -102,28 +122,33 @@ class CustomToolStore:
         args_json = json.dumps([arg.model_dump() for arg in record.arguments], ensure_ascii=False)
 
         with self._transaction() as connection:
-            connection.execute(
-                """
-                INSERT INTO custom_tools (
-                    id, name, description, kind, arguments_json,
-                    return_type, implementation_type, code, enabled,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    record.id,
-                    record.name,
-                    record.description,
-                    record.kind,
-                    args_json,
-                    record.return_type,
-                    record.implementation_type,
-                    record.code,
-                    1 if record.enabled else 0,
-                    record.created_at,
-                    record.updated_at,
-                ),
-            )
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO custom_tools (
+                        id, name, description, kind, arguments_json,
+                        return_type, implementation_type, code, enabled,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        record.id,
+                        record.name,
+                        record.description,
+                        record.kind,
+                        args_json,
+                        record.return_type,
+                        record.implementation_type,
+                        record.code,
+                        1 if record.enabled else 0,
+                        record.created_at,
+                        record.updated_at,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ToolAlreadyExistsError(
+                    f"Пользовательский инструмент с именем '{record.name}' уже существует в базе данных."
+                ) from exc
         return record
 
     def get(self, id_or_name: str) -> CustomToolRecord | None:
@@ -227,10 +252,21 @@ class CustomToolStore:
         )
 
 
-def load_custom_tools_into_registry(store: CustomToolStore | None = None) -> list[CustomTool]:
+def load_custom_tools_into_registry(
+    store: CustomToolStore | None = None,
+    registry: Any = None,
+) -> list[CustomTool]:
     """Загрузить все сохранённые пользовательские инструменты в реестр."""
+    target_registry = registry if registry is not None else tool_registry
     tool_store = store or CustomToolStore()
     records = tool_store.list()
+    active_names = {rec.name for rec in records}
+
+    # Снимаем с регистрации пользовательские инструменты, удалённые из БД в других воркерах
+    for name, tool in list(target_registry.all_tools().items()):
+        if getattr(tool, "is_custom", False) and name not in active_names:
+            target_registry.unregister(name)
+
     loaded_tools: list[CustomTool] = []
     for record in records:
         if record.name in BUILTIN_TOOL_NAMES:
@@ -238,16 +274,19 @@ def load_custom_tools_into_registry(store: CustomToolStore | None = None) -> lis
                 "Пользовательский инструмент '%s' совпадает со встроенным инструментом платформы. Пропуск регистрации.",
                 record.name,
             )
+            set_tool_load_error(record.name, "Имя совпадает со встроенным инструментом платформы")
             continue
         try:
             validate_code_syntax(record.implementation_type, record.code, record.arguments)
             tool = record.to_tool()
-            tool_registry.register(tool)
+            target_registry.register(tool)
             loaded_tools.append(tool)
+            set_tool_load_error(record.name, None)
         except Exception as exc:  # noqa: BLE001
             logger.error(
                 "Ошибка инициализации пользовательского инструмента '%s' из БД: %s",
                 record.name,
                 exc,
             )
+            set_tool_load_error(record.name, str(exc))
     return loaded_tools
