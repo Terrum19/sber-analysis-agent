@@ -17,6 +17,7 @@ from app.api.schemas.tools import (
     ToolTestResponse,
 )
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.system.store import get_system_store
 from app.core.tools.base import identifier
 from app.core.tools.custom import (
     ArgumentDef,
@@ -269,6 +270,13 @@ async def test_tool(
         return ToolTestResponse(success=False, error=str(exc))
 
 
+@router.post("/reset-builtin", response_model=list[str])
+async def reset_builtin_tools() -> list[str]:
+    """Включить все встроенные инструменты платформы обратно."""
+    system_store = get_system_store()
+    return system_store.reset_all_builtin_tools()
+
+
 @router.patch("/{name}", response_model=ToolItemOut)
 async def update_tool(
     name: str,
@@ -277,9 +285,22 @@ async def update_tool(
 ) -> ToolItemOut:
     """Обновить параметры или включить/выключить инструмент."""
     if name in BUILTIN_TOOL_NAMES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Встроенный инструмент '{name}' не может быть изменён.",
+        if req.description is not None or req.code is not None or req.arguments is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Параметры встроенного инструмента '{name}' не могут быть изменены.",
+            )
+        if req.enabled is not None:
+            system_store = get_system_store()
+            system_store.set_builtin_tool_enabled(name, req.enabled)
+        tool = tool_registry._tools[name]
+        return ToolItemOut(
+            name=tool.name,
+            description=tool.description,
+            kind=tool.kind,
+            signature=tool.signature(),
+            is_custom=False,
+            enabled=tool.enabled(),
         )
 
     record = store.get(name)

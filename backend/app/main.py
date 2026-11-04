@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app import __version__
-from app.api.routes import artifacts, chat, dashboards, datasources, llm, sessions, tools
+from app.api.routes import artifacts, chat, dashboards, datasources, llm, sessions, system, tools
 from app.config import settings
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.data.restore import restore_saved_sources
@@ -24,6 +24,7 @@ from app.core.llm import ollama_setup
 from app.core.llm.client import LLMClient
 from app.core.logging_setup import configure_logging, startup_summary
 from app.core.memory.profile_memory import ProfileMemory
+from app.core.system.store import get_system_store
 from app.core.tools.store import load_custom_tools_into_registry
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     loaded_tools = load_custom_tools_into_registry()
     if loaded_tools:
         logger.info("Загружено пользовательских инструментов: %d", len(loaded_tools))
+    get_system_store().apply_to_runtime()
     app.state.db = DuckDBManager(settings.duckdb_path)
     cleanup(app.state.db)
     interrupted = ProfileMemory(app.state.db).fail_pending()
@@ -76,6 +78,7 @@ app.include_router(dashboards.router, prefix="/api/dashboards", tags=["dashboard
 app.include_router(artifacts.router, prefix="/api/artifacts", tags=["artifacts"])
 app.include_router(llm.router, prefix="/api/llm", tags=["llm"])
 app.include_router(tools.router, prefix="/api/tools", tags=["tools"])
+app.include_router(system.router, prefix="/api/system", tags=["system"])
 
 
 @app.get("/health", tags=["health"])

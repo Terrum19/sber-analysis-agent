@@ -66,3 +66,73 @@ export interface TestToolResponse {
   preview?: Record<string, unknown>[];
   total_rows?: number;
 }
+
+export interface StorageStatus {
+  duckdb_path: string;
+  duckdb_size_bytes: number;
+  duckdb_size_formatted: string;
+  sqlite_path: string;
+  sqlite_size_bytes: number;
+  sqlite_size_formatted: string;
+  active_tables_count: number;
+  temp_tables_count: number;
+}
+
+export interface LLMSystemStatus {
+  model: string;
+  base_url: string;
+  num_ctx: number;
+}
+
+export interface SandboxStatus {
+  installed: boolean;
+  runtime: string;
+  memory_limit_mb: number;
+  timeout_s: number;
+}
+
+export interface PlannerConfig {
+  max_steps: number;
+  disabled_builtin_tools: string[];
+}
+
+export interface SystemStatus {
+  storage: StorageStatus;
+  llm: LLMSystemStatus;
+  sandbox: SandboxStatus;
+  planner: PlannerConfig;
+}
+
+export interface PingLLMResponse {
+  status: "ok" | "unreachable";
+  latency_ms?: number;
+  model: string;
+  error?: string;
+}
+
+export interface SandboxTestResponse {
+  status: "ok" | "error";
+  execution_time_ms?: number;
+  runtime: string;
+  memory_mb: number;
+  error?: string;
+}
+
+export interface CleanTempResponse {
+  dropped_count: number;
+  message: string;
+}
+
+export interface RuntimeConfig {
+  max_steps: number;
+  llm_base_url: string;
+  llm_model: string;
+  llm_num_ctx: number;
+}
+
+export interface UpdateRuntimeConfigPayload {
+  max_steps?: number;
+  llm_base_url?: string;
+  llm_model?: string;
+  llm_num_ctx?: number;
+}

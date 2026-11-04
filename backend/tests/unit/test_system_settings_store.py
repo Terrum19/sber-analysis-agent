@@ -1,0 +1,176 @@
+"""Unit-тесты для SystemSettingsStore и управления системными настройками."""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from app.core.system.store import SystemSettingsStore
+from app.core.tools.registry import tool_registry
+
+
+@pytest.fixture
+def temp_system_store():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = str(Path(tmpdir) / "test_settings.sqlite")
+        store = SystemSettingsStore(sqlite_path=db_path)
+        yield store
+
+
+def test_system_settings_get_set(temp_system_store: SystemSettingsStore):
+    assert temp_system_store.get("custom_key") is None
+    assert temp_system_store.get("custom_key", "default_val") == "default_val"
+
+    temp_system_store.set("custom_key", "hello_world")
+    assert temp_system_store.get("custom_key") == "hello_world"
+
+    # Update value
+    temp_system_store.set("custom_key", "updated_val")
+    assert temp_system_store.get("custom_key") == "updated_val"
+
+
+def test_agent_max_steps(temp_system_store: SystemSettingsStore):
+    # Default is 12
+    assert temp_system_store.get_agent_max_steps() == 12
+
+    # Set valid values
+    assert temp_system_store.set_agent_max_steps(5) == 5
+    assert temp_system_store.get_agent_max_steps() == 5
+
+    assert temp_system_store.set_agent_max_steps(20) == 20
+    assert temp_system_store.get_agent_max_steps() == 20
+
+    # Bounds check: < 3 or > 25
+    with pytest.raises(ValueError, match="от 3 до 25"):
+        temp_system_store.set_agent_max_steps(2)
+
+    with pytest.raises(ValueError, match="от 3 до 25"):
+        temp_system_store.set_agent_max_steps(26)
+
+    # Corrupted / invalid string in DB falls back to default
+    temp_system_store.set("agent_max_steps", "not_a_number")
+    assert temp_system_store.get_agent_max_steps() == 12
+
+
+def test_disabled_builtin_tools(temp_system_store: SystemSettingsStore):
+    assert temp_system_store.get_disabled_builtin_tools() == set()
+
+    # Disable aggregate
+    temp_system_store.set_builtin_tool_enabled("aggregate", False)
+    disabled = temp_system_store.get_disabled_builtin_tools()
+    assert "aggregate" in disabled
+    assert tool_registry._tools["aggregate"].enabled() is False
+
+    # Corrupted JSON handling
+    temp_system_store.set("disabled_builtin_tools", "{invalid_json")
+    assert temp_system_store.get_disabled_builtin_tools() == set()
+
+    # Re-enable aggregate
+    temp_system_store.set_builtin_tool_enabled("aggregate", True)
+    assert "aggregate" not in temp_system_store.get_disabled_builtin_tools()
+    assert tool_registry._tools["aggregate"].enabled() is True
+
+    # Invalid tool name check
+    with pytest.raises(ValueError, match="не является встроенным"):
+        temp_system_store.set_builtin_tool_enabled("non_existent_tool_xyz", False)
+
+
+def test_reset_all_builtin_tools(temp_system_store: SystemSettingsStore):
+    temp_system_store.set_builtin_tool_enabled("aggregate", False)
+    temp_system_store.set_builtin_tool_enabled("filter_rows", False)
+
+    assert "aggregate" in temp_system_store.get_disabled_builtin_tools()
+    assert "filter_rows" in temp_system_store.get_disabled_builtin_tools()
+
+    re_enabled = temp_system_store.reset_all_builtin_tools()
+    assert "aggregate" in re_enabled
+    assert "filter_rows" in re_enabled
+
+    assert temp_system_store.get_disabled_builtin_tools() == set()
+    assert tool_registry._tools["aggregate"].enabled() is True
+    assert tool_registry._tools["filter_rows"].enabled() is True
+
+
+def test_apply_to_runtime(temp_system_store: SystemSettingsStore):
+    # Disable via store directly
+    temp_system_store.set("disabled_builtin_tools", '["aggregate", "rename_column"]')
+    temp_system_store.apply_to_runtime()
+
+    assert tool_registry._tools["aggregate"].enabled() is False
+    assert tool_registry._tools["rename_column"].enabled() is False
+
+    # Cleanup
+    temp_system_store.reset_all_builtin_tools()
+    assert tool_registry._tools["aggregate"].enabled() is True
+    assert tool_registry._tools["rename_column"].enabled() is True
+
+
+def test_system_store_rollback_on_error(temp_system_store: SystemSettingsStore):
+    with pytest.raises(RuntimeError), temp_system_store._connect() as conn:
+        conn.execute(
+            "INSERT INTO system_settings (key, value, updated_at) VALUES ('rollback_key', 'val', 1)"
+        )
+        raise RuntimeError("Force rollback")
+
+    assert temp_system_store.get("rollback_key") is None
+
+
+def test_get_system_store_singleton():
+    from app.core.system.store import get_system_store
+
+    store1 = get_system_store()
+    store2 = get_system_store()
+    assert store1 is store2
+
+
+def test_system_store_llm_settings(temp_system_store: SystemSettingsStore):
+    # Default settings
+    cfg = temp_system_store.get_llm_settings()
+    assert "base_url" in cfg
+    assert "model" in cfg
+    assert "num_ctx" in cfg
+
+    # Update valid settings
+    updated = temp_system_store.set_llm_settings(
+        base_url="http://remote-host:11434/v1",
+        model="deepseek-coder:6.7b",
+        num_ctx=32768,
+    )
+    assert updated["base_url"] == "http://remote-host:11434/v1"
+    assert updated["model"] == "deepseek-coder:6.7b"
+    assert updated["num_ctx"] == 32768
+
+    # Check persistence
+    cfg2 = temp_system_store.get_llm_settings()
+    assert cfg2["base_url"] == "http://remote-host:11434/v1"
+    assert cfg2["model"] == "deepseek-coder:6.7b"
+    assert cfg2["num_ctx"] == 32768
+
+    # Invalid URL error
+    with pytest.raises(ValueError, match="должен начинаться с http:// или https://"):
+        temp_system_store.set_llm_settings(base_url="ftp://invalid-url")
+
+    # Empty model error
+    with pytest.raises(ValueError, match="не может быть пустым"):
+        temp_system_store.set_llm_settings(model="   ")
+
+    # Invalid context window bounds
+    with pytest.raises(ValueError, match="Размер контекста должен быть"):
+        temp_system_store.set_llm_settings(num_ctx=500)
+
+    with pytest.raises(ValueError, match="Размер контекста должен быть"):
+        temp_system_store.set_llm_settings(num_ctx=300000)
+
+    # Invalid num_ctx in DB falls back
+    temp_system_store.set("llm_num_ctx", "invalid_num")
+    assert isinstance(temp_system_store.get_llm_settings()["num_ctx"], int)
+
+    # apply_to_runtime sets settings
+    temp_system_store.apply_to_runtime()
+    from app.config import settings
+
+    assert settings.llm_base_url == "http://remote-host:11434/v1"
+    assert settings.llm_model == "deepseek-coder:6.7b"
+    assert settings.llm_num_ctx == 32768

@@ -105,9 +105,10 @@ class WASMSandbox:
         mem_mb: int | None = None,
         runtime_dir: Path | None = None,
         node: str | None = None,
+        memory_mb: int | None = None,
     ) -> None:
         self.timeout_s = timeout_s or settings.wasm_timeout_s
-        self.mem_mb = mem_mb or settings.wasm_mem_mb
+        self.mem_mb = mem_mb or memory_mb or settings.wasm_mem_mb
         self.runtime_dir = Path(runtime_dir or settings.wasm_runtime_dir or RUNTIME_DIR)
         self.node = node or settings.wasm_node_bin
 

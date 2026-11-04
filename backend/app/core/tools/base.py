@@ -240,9 +240,14 @@ class BaseTool(ABC):
                 f"expected {self.signature()}"
             ) from exc
 
+    _enabled: bool = True
+
     def enabled(self) -> bool:
         """Доступен ли тул сейчас; выключенный реестр не выдаёт и не показывает."""
-        return True
+        return self._enabled
+
+    def set_enabled(self, val: bool) -> None:
+        self._enabled = val
 
     def run(
         self, db, input_table: str, columns: list[Any] | None = None, /, **arguments: Any

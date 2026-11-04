@@ -359,10 +359,13 @@ def test_patch_tool_and_toggle_enabled(test_app_client):
     )
     assert resp_err.status_code == 400
 
-    # 5. Patch built-in tool forbidden
-    resp_builtin = client.patch("/api/tools/aggregate", json={"enabled": False})
+    # 5. Patch built-in tool parameters forbidden
+    resp_builtin = client.patch("/api/tools/aggregate", json={"description": "New description"})
     assert resp_builtin.status_code == 400
-    assert "Встроенный инструмент" in resp_builtin.json()["detail"]
+    assert (
+        "Встроенный инструмент" in resp_builtin.json()["detail"]
+        or "Параметры" in resp_builtin.json()["detail"]
+    )
 
     # 6. Patch 404
     resp_404 = client.patch("/api/tools/non_existent", json={"enabled": False})
