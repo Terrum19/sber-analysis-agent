@@ -250,12 +250,21 @@ def _progress_event(stage: str, status: str, **fields: object) -> dict:
     return {"type": "progress", "data": payload.model_dump(exclude_none=True)}
 
 
+def _is_tool_custom(name: str | None) -> bool:
+    if not name:
+        return False
+    tool = tool_registry.get_tool(name)
+    return getattr(tool, "is_custom", False)
+
+
 def _step_event(step: ResearchStep, status: str, **fields: object) -> dict:
+    is_custom = _is_tool_custom(step.tool)
     return _progress_event(
         "step",
         status,
         step_id=step.step_id,
         tool=step.tool,
+        is_custom=is_custom if is_custom else None,
         purpose=step.purpose,
         input=step.input,
         arguments=step.arguments,
@@ -276,6 +285,7 @@ def _plan_event(steps: list[ResearchStep]) -> dict:
                 purpose=step.purpose,
                 input=step.input,
                 arguments=step.arguments,
+                is_custom=True if _is_tool_custom(step.tool) else None,
             )
             for step in steps
         ],
@@ -430,6 +440,7 @@ class AgentOrchestrator:
         turn_id = memory.turn_id
         set_turn_id(turn_id)
         self._mark_running(turn_id)
+        tool_registry.sync_if_needed()
         logger.info("ход начат: вопрос=%r", request.question)
 
         catalog: list[str] = []

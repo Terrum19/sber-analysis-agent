@@ -37,6 +37,7 @@ import type { DbKind } from "@/types/datasource";
 import ItemActionMenu from "./ItemActionMenu";
 import RecentDashboards from "./RecentDashboards";
 import RunDot from "./RunDot";
+import AdvancedSettingsModal from "@/components/settings/AdvancedSettingsModal";
 
 const DSN_PLACEHOLDER: Record<DbKind, string> = {
   postgres: "postgresql://analyst:pass@host:5432/db",
@@ -316,21 +317,31 @@ function DatabaseRow({
   );
 }
 
-/** Нижняя строка: тема оформления интерфейса. */
-function PreferencesBar() {
+/** Нижняя строка: расширенные настройки и тема оформления интерфейса. */
+function PreferencesBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const t = useT();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
 
   return (
-    <div className="flex items-center justify-center border-t border-graphite-800 px-3 py-2.5">
+    <div className="flex items-center justify-between border-t border-graphite-800 px-3 py-2.5 gap-2">
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        className="flex items-center justify-center rounded-lg p-2 text-graphite-400 hover:bg-graphite-900 hover:text-graphite-100 transition shrink-0"
+        title={t("sidebar.advancedSettings")}
+        aria-label={t("sidebar.advancedSettings")}
+      >
+        <Icon name="settings" size={16} />
+      </button>
+
       <button
         type="button"
         onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-        className="flex w-full items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-graphite-300 hover:bg-graphite-900 hover:text-graphite-100 transition"
+        className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-graphite-300 hover:bg-graphite-900 hover:text-graphite-100 transition"
         title={theme === "dark" ? t("sidebar.themeLight") : t("sidebar.themeDark")}
       >
-        <Icon name={theme === "dark" ? "moon" : "sun"} />
+        <Icon name={theme === "dark" ? "moon" : "sun"} size={16} />
         <span>{theme === "dark" ? t("sidebar.themeDark") : t("sidebar.themeLight")}</span>
       </button>
     </div>
@@ -358,6 +369,11 @@ export default function LeftSidebar() {
 
   const dbModalOpen = useUiStore((s) => s.dbModalOpen);
   const setDbModalOpen = useUiStore((s) => s.setDbModalOpen);
+  const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
+
+  const availableTables = useMemo(() => {
+    return Array.from(new Set(databases.flatMap((d) => d.tables || [])));
+  }, [databases]);
 
   const sortedDatabases = useMemo(() => {
     return [...databases].sort((a, b) => {
@@ -618,7 +634,15 @@ export default function LeftSidebar() {
         )}
       </div>
 
-      <PreferencesBar />
+      <PreferencesBar onOpenSettings={() => setAdvancedSettingsOpen(true)} />
+
+      {/* Модальное окно расширенных настроек */}
+      {advancedSettingsOpen && (
+        <AdvancedSettingsModal
+          availableTables={availableTables}
+          onClose={() => setAdvancedSettingsOpen(false)}
+        />
+      )}
 
       <CsvUploadModal />
 

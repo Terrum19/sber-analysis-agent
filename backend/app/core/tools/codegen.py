@@ -39,7 +39,7 @@ class CodegenTool(BaseTool):
     Args = CodegenArgs
 
     def enabled(self) -> bool:
-        return settings.codegen_enabled and sandbox_available()
+        return self._enabled and settings.codegen_enabled and sandbox_available()
 
     async def arun(
         self,

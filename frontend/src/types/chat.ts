@@ -231,6 +231,7 @@ export interface PlanStep {
   /** Откуда шаг берёт данные: $source, $prev, $step_N или имя таблицы. */
   input: string;
   arguments?: Record<string, unknown>;
+  is_custom?: boolean;
 }
 
 /** Колонка результата шага с типом DuckDB. */
@@ -255,6 +256,7 @@ export interface ProgressPayload {
   status: "started" | "finished" | "failed" | "fixing";
   step_id?: number;
   tool?: string;
+  is_custom?: boolean;
   purpose?: string;
   total_steps?: number;
   elapsed_ms?: number;
@@ -359,6 +361,7 @@ export interface StepAttempt {
 export interface StepState {
   step_id: number;
   tool?: string;
+  is_custom?: boolean;
   purpose?: string;
   /** queued — шаг из плана, ещё не запущен. */
   status: "queued" | "started" | "fixing" | "finished" | "failed";
@@ -499,6 +502,7 @@ export function applyProgress(progress: TurnProgress, event: ProgressPayload): T
       ...prev,
       step_id: event.step_id,
       tool: event.tool ?? prev?.tool,
+      is_custom: event.is_custom !== undefined ? event.is_custom : prev?.is_custom,
       purpose: event.purpose ?? prev?.purpose,
       status: event.status,
       attempt: event.attempt ?? prev?.attempt,
@@ -547,6 +551,7 @@ function applyPlan(steps: StepState[], plan: PlanStep[], tileId: number | undefi
       purpose: item.purpose || undefined,
       input: item.input,
       arguments: item.arguments,
+      is_custom: item.is_custom,
       status: "queued",
       tile_id: tileId,
     };

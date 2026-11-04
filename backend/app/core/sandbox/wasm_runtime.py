@@ -74,7 +74,10 @@ def available_mb() -> int:
                     return int(line.split()[1]) // 1024
     except OSError:
         pass
-    return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**20
+    try:
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**20
+    except (ValueError, OSError, AttributeError):
+        return 4096
 
 
 def _rss_mb(pid: int) -> int:
@@ -105,9 +108,10 @@ class WASMSandbox:
         mem_mb: int | None = None,
         runtime_dir: Path | None = None,
         node: str | None = None,
+        memory_mb: int | None = None,
     ) -> None:
         self.timeout_s = timeout_s or settings.wasm_timeout_s
-        self.mem_mb = mem_mb or settings.wasm_mem_mb
+        self.mem_mb = mem_mb or memory_mb or settings.wasm_mem_mb
         self.runtime_dir = Path(runtime_dir or settings.wasm_runtime_dir or RUNTIME_DIR)
         self.node = node or settings.wasm_node_bin
 
@@ -162,6 +166,12 @@ class WASMSandbox:
             raise SandboxError(f"Pyodide runtime is not installed in {self.runtime_dir}")
         with _slots:
             return self._spawn(code, Path(workdir).resolve())
+
+    def run_python(self, code: str) -> dict:
+        """Выполнить фрагмент Python-кода в изолированном временном workspace."""
+        with self.workspace() as workdir:
+            (workdir / INPUT_FILE).write_text("x\n1\n", encoding="utf-8")
+            return self.run(code, workdir)
 
     def _spawn(self, code: str, workdir: Path) -> dict:
         limit = self.limit_mb()

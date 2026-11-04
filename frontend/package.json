@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test src/tests/chartTypeChange.runner.mjs src/tests/tabGroups.test.ts src/tests/tabStripCache.test.ts"
+    "test": "node --test src/tests/chartTypeChange.runner.mjs src/tests/toolsAndSettings.runner.mjs src/tests/tabGroups.test.ts src/tests/tabStripCache.test.ts"
   },
   "dependencies": {
     "next": "^14.2.5",

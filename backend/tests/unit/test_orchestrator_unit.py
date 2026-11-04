@@ -587,3 +587,21 @@ def test_overview_failure_ends_the_stream(orchestrator, monkeypatch):
 def test_elapsed_ms_is_never_zero() -> None:
     assert _elapsed_ms(time.perf_counter()) == 1
     assert _elapsed_ms(time.perf_counter() - 2.5) == 2500
+
+
+def test_is_tool_custom_cases() -> None:
+    from app.core.agent.orchestrator import _is_tool_custom
+    from app.core.tools.custom import CustomTool
+    from app.core.tools.registry import tool_registry
+
+    assert _is_tool_custom(None) is False
+    assert _is_tool_custom("") is False
+    assert _is_tool_custom("aggregate") is False
+    assert _is_tool_custom("non_existent_tool_xyz") is False
+
+    tool = CustomTool(name="test_orchestrator_custom", description="test", code="SELECT 1")
+    tool_registry.register(tool)
+    try:
+        assert _is_tool_custom("test_orchestrator_custom") is True
+    finally:
+        tool_registry.unregister("test_orchestrator_custom")

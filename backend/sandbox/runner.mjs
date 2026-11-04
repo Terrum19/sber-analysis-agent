@@ -85,8 +85,13 @@ if _value is None:
     raise ValueError("code must assign the output to a variable named result")
 if isinstance(_value, _pd.Series):
     _value = _value.to_frame()
+elif isinstance(_value, (int, float, str, bool)):
+    _value = _pd.DataFrame([{"value": _value}])
 elif not isinstance(_value, _pd.DataFrame):
-    _value = _pd.DataFrame(_value)
+    try:
+        _value = _pd.DataFrame(_value)
+    except Exception:
+        _value = _pd.DataFrame([{"value": _value}])
 if not isinstance(_value.index, _pd.RangeIndex) and _value.index.name != "_row":
     _value = _value.reset_index()
     if "index" in _value.columns and _value.columns.tolist().count("index") == 1:

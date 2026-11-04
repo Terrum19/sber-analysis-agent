@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     wasm_max_parallel: int = 1
     wasm_node_bin: str = "node"
     wasm_runtime_dir: str = ""
+    allow_unsafe_python_fallback: bool = False
     codegen_enabled: bool = True
     codegen_attempts: int = 2
     codegen_max_rows: int = 200_000

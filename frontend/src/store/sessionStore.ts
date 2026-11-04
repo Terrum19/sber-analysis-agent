@@ -90,6 +90,7 @@ export interface ImportedStep {
   arguments?: Record<string, unknown>;
   columns?: unknown[];
   purpose?: string;
+  is_custom?: boolean;
 }
 
 export interface SessionItem {
