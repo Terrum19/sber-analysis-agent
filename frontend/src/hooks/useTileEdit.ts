@@ -23,6 +23,8 @@ export function useTileEdit({ dashboardId, tiles, onTilesChange, onNotify }: Use
   const [busy, setBusy] = useState(false);
   const tilesRef = useRef(tiles);
   tilesRef.current = tiles;
+  // Правка применяется по мере выбора: ответ на устаревший запрос не перетирает новый
+  const seqRef = useRef(0);
 
   const openEdit = useCallback((tileIndex: number, anchorRect: DOMRect) => {
     setEditState((prev) => (prev?.tileIndex === tileIndex ? null : { tileIndex, anchorRect }));
@@ -34,9 +36,11 @@ export function useTileEdit({ dashboardId, tiles, onTilesChange, onNotify }: Use
     async (tileIndex: number, change: { edit?: TileEdit; reset?: boolean }) => {
       const tile = tilesRef.current[tileIndex];
       if (!tile?.spec) return;
+      const seq = ++seqRef.current;
       setBusy(true);
       try {
         const spec = await editTileSpec(tile.spec, change);
+        if (seq !== seqRef.current) return;
         const next = tilesRef.current.map((item, i) =>
           i === tileIndex ? { ...item, spec, title: (spec.title as string | undefined) ?? item.title } : item,
         );
@@ -45,7 +49,7 @@ export function useTileEdit({ dashboardId, tiles, onTilesChange, onNotify }: Use
       } catch (err: any) {
         onNotify?.(t("tileEdit.error", { msg: err?.detail || err?.message || String(err) }));
       } finally {
-        setBusy(false);
+        if (seq === seqRef.current) setBusy(false);
       }
     },
     [dashboardId, onNotify, onTilesChange, t],

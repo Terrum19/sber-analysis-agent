@@ -22,6 +22,7 @@ export interface TileEditPanelProps {
 }
 
 const MAX_FILTER_VALUES = 60;
+const APPLY_DELAY_MS = 300;
 const SORTS = ["", "value:descending", "value:ascending", "label:ascending", "label:descending"] as const;
 const SORT_LABELS: Record<string, string> = {
   "value:descending": "tileEdit.sortValueDesc",
@@ -60,6 +61,19 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
     return Array.isArray(values) ? (values as Record<string, unknown>[]) : [];
   }, [tile.spec]);
   const [edit, setEdit] = useState<TileEdit>(() => ({ ...(usermeta.edit ?? {}) }));
+  const [touched, setTouched] = useState(false);
+
+  // Правка применяется сразу по мере выбора; ввод текста — после короткой паузы
+  const applyRef = useRef({ onApply, onReset });
+  applyRef.current = { onApply, onReset };
+  useEffect(() => {
+    if (!touched) return;
+    const timer = setTimeout(() => {
+      if (Object.keys(edit).length) applyRef.current.onApply(edit);
+      else applyRef.current.onReset();
+    }, APPLY_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [edit, touched]);
   const [pos, setPos] = useState({ top: anchorRect.bottom + 4, left: anchorRect.left });
 
   useLayoutEffect(() => {
@@ -87,8 +101,13 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
     };
   }, [onClose]);
 
+  const change = (update: (prev: TileEdit) => TileEdit) => {
+    setTouched(true);
+    setEdit(update);
+  };
+
   const set = <K extends keyof TileEdit>(key: K, value: TileEdit[K] | "" | undefined) =>
-    setEdit((prev) => {
+    change((prev) => {
       const next = { ...prev };
       if (value === "" || value === undefined || value === null) delete next[key];
       else next[key] = value as TileEdit[K];
@@ -140,7 +159,7 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
       style={{ top: pos.top, left: pos.left }}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] max-h-[80vh] overflow-y-auto rounded-xl border border-graphite-700 bg-graphite-900 p-3 shadow-2xl text-graphite-100 space-y-2.5"
+      className="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] max-h-[80vh] overflow-y-auto rounded-xl border border-graphite-700 bg-graphite-900/80 backdrop-blur-md p-3 shadow-2xl text-graphite-100 space-y-2.5"
     >
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-400">
@@ -161,7 +180,7 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
           value={sortKey}
           onChange={(e) => {
             const [by, order] = e.target.value.split(":");
-            setEdit((prev) => {
+            change((prev) => {
               const next = { ...prev };
               delete next.sort_by;
               delete next.sort_order;
@@ -204,7 +223,7 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
             className={fieldClass}
             value={edit.filter_field ?? ""}
             onChange={(e) =>
-              setEdit((prev) => {
+              change((prev) => {
                 const next = { ...prev };
                 delete next.filter_values;
                 if (e.target.value) next.filter_field = e.target.value;
@@ -296,23 +315,13 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
       <div className="flex justify-between gap-2 pt-1">
         <button
           type="button"
-          disabled={busy || !usermeta.edit}
-          onClick={() => {
-            setEdit({});
-            onReset();
-          }}
+          disabled={!usermeta.edit && !Object.keys(edit).length}
+          onClick={() => change(() => ({}))}
           className="rounded-md px-2.5 py-1 text-xs text-graphite-300 hover:bg-graphite-800 disabled:opacity-40"
         >
           {t("tileEdit.reset")}
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onApply(edit)}
-          className="rounded-md bg-graphite-100 px-3 py-1 text-xs font-medium text-graphite-900 hover:bg-white disabled:opacity-50"
-        >
-          {t("tileEdit.apply")}
-        </button>
+        {busy && <span className="self-center text-[11px] text-graphite-500">…</span>}
       </div>
     </div>
   );
