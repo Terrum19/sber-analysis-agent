@@ -674,3 +674,17 @@ def test_caveat_on_wording_becomes_a_rewrite():
     # Оговорка по данным, а не по формулировке, остаётся оговоркой.
     data = ReviewIssue(check="nulls", message="у части задач нет даты начала")
     assert settle(review("caveat", data)).verdict == "caveat"
+
+
+def test_settle_wrong_metric_needs_a_new_plan():
+    """Не та метрика (мощность по объёму товара) — не переформулировка вывода, а новый план."""
+    issue = ReviewIssue(
+        check="metric",
+        severity="material",
+        message="эффект — весь объём парацетамола",
+        evidence="mean_effect=4085.8",
+    )
+    assert settle(Review(issues=[issue], verdict="fix_insight")).verdict == "replan"
+    minor = issue.model_copy(update={"severity": "minor"})
+    assert settle(Review(issues=[minor], verdict="fix_insight")).verdict == "fix_insight"
+    assert settle(Review(issues=[issue], verdict="fix_insight"), round=2).verdict == "caveat"

@@ -30,6 +30,7 @@ EXPECTED_TOOLS = {
     "t_test_ind",
     "t_test_dep",
     "mann_whitney_u",
+    "power_analysis",
     "describe_stats",
     "bootstrap_ci",
     "bootstrap_corr",
