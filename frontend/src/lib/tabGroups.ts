@@ -199,8 +199,6 @@ export function buildStrip<T extends TabLike>(tabs: T[], groups: TabGroup[]): St
 
   const counts = new Map<string, number>();
   for (const tab of list) {
-    // Закреплённая вкладка не считается участником группы, даже если groupId остался старым
-    if (tab?.pinned === true) continue;
     const gid = tab?.groupId;
     if (!gid || !byId.has(gid)) continue;
     counts.set(gid, (counts.get(gid) ?? 0) + 1);
@@ -212,8 +210,8 @@ export function buildStrip<T extends TabLike>(tabs: T[], groups: TabGroup[]): St
 
   for (let index = 0; index < list.length; index++) {
     const tab = list[index];
-    if (tab?.pinned === true) {
-      // Закреплённая вкладка — всегда одиночная вкладка полосы
+    if (tab?.pinned === true && !tab.groupId) {
+      // Закреплённая вкладка вне группы — одиночная вкладка полосы
       out.push({ type: "tab", tab, index, inCollapsedGroup: false });
       continue;
     }
@@ -228,7 +226,10 @@ export function buildStrip<T extends TabLike>(tabs: T[], groups: TabGroup[]): St
     emitted.add(group.id);
     let own = members.get(group.id);
     if (!own) {
-      own = list.filter((candidate) => candidate?.groupId === group.id && candidate?.pinned !== true);
+      const allMembers = list.filter((candidate) => candidate?.groupId === group.id);
+      const pinnedMembers = allMembers.filter((m) => m?.pinned === true);
+      const unpinnedMembers = allMembers.filter((m) => m?.pinned !== true);
+      own = [...pinnedMembers, ...unpinnedMembers];
       members.set(group.id, own);
     }
     out.push({ type: "group", group, tabs: own, collapsed: Boolean(group.collapsed), firstIndex: index });
@@ -267,13 +268,13 @@ export function moveTabsToGroup<T extends TabLike>(tabs: T[], keys: string[], gr
   return out;
 }
 
-/** Закреплённые вкладки — в начало списка, остальные сохраняют относительный порядок. */
+/** Закреплённые без группы вкладки — в начало списка, остальные сохраняют относительный порядок. */
 export function pinnedFirst<T extends TabLike>(tabs: T[]): T[] {
   const list = tabs ?? [];
   const pinned: T[] = [];
   const rest: T[] = [];
   for (const tab of list) {
-    if (tab?.pinned === true) pinned.push(tab);
+    if (tab?.pinned === true && !tab.groupId) pinned.push(tab);
     else rest.push(tab);
   }
   if (pinned.length === 0) return list;
@@ -281,14 +282,17 @@ export function pinnedFirst<T extends TabLike>(tabs: T[]): T[] {
   return out.every((tab, index) => tab === list[index]) ? list : out;
 }
 
-/** Все вкладки выходят из групп (закреплённые в том числе); сами вкладки остаются открытыми. */
+/** Все вкладки выходят из групп; при расформировании группы статус закрепления спадает. */
 export function ungroupAll<T extends TabLike>(tabs: T[]): T[] {
   const list = tabs ?? [];
   let changed = false;
   const out = list.map((tab) => {
     if (!tab?.groupId) return tab;
     changed = true;
-    return withoutGroup(tab);
+    const clone = { ...tab } as TabLike;
+    delete clone.groupId;
+    delete clone.pinned;
+    return clone as T;
   });
   return changed ? out : list;
 }
@@ -296,7 +300,7 @@ export function ungroupAll<T extends TabLike>(tabs: T[]): T[] {
 /**
  * Раскладка по автоматическим группам под выбранный режим. Пользовательские группы
  * (без метки auto) не трогаются вовсе: ни состав, ни имя, ни цвет, ни свёрнутость.
- * Закреплённые вкладки из групп выходят, опустевшие автоматические группы исчезают.
+ * Опустевшие автоматические группы исчезают.
  * Если менять нечего, возвращаются исходные массивы, чтобы zustand не перерисовывал полосу.
  */
 export function regroupTabs<T extends TabLike>(
@@ -344,7 +348,8 @@ export function regroupTabs<T extends TabLike>(
   for (const tab of list) {
     const current = tab?.groupId;
     let target: string | undefined;
-    if (tab?.pinned === true) target = undefined;
+    if (tab?.pinned === true && current && manualIds.has(current)) target = current;
+    else if (tab?.pinned === true) target = undefined;
     else if (current && manualIds.has(current)) target = current;
     else target = ensureAutoGroup(autoGroupSpecOf(tab, mode, ctxOf(tab)));
 

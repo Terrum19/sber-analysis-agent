@@ -158,26 +158,50 @@ export default function TabMenu(props: TabMenuProps) {
       {props.kind === "tab" ? (
         <>
           {props.selection && (
-            <>
-              <div className={HEADING_CLASS}>{t("tabs.selected", { n: props.selection.count })}</div>
-              <div className="px-2 py-1 text-[11px] text-graphite-400">{t("tabs.moveSelectedTo")}</div>
-              <div className="max-h-40 overflow-y-auto">
-                {props.groups
-                  .filter((group) => group.id !== props.currentGroupId)
-                  .map((group) => groupRow(group, (id) => props.selection?.onMoveTo(id)))}
-              </div>
+            <div className={HEADING_CLASS}>{t("tabs.selected", { n: props.selection.count })}</div>
+          )}
+          <div className={HEADING_CLASS}>{t("tabs.group.moveTo")}</div>
+          <div className="max-h-56 overflow-y-auto">
+            {props.groups
+              .filter((group) => group.id !== props.currentGroupId)
+              .map((group) =>
+                groupRow(group, (id) => {
+                  if (props.selection) props.selection.onMoveTo(id);
+                  else props.onMoveTo(id);
+                }),
+              )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                if (props.selection) props.selection.onNewGroup();
+                else props.onNewGroup();
+                props.onClose();
+              }}
+              className={ITEM_CLASS}
+            >
+              <Icon name="plus" size={12} className="shrink-0 text-graphite-500" />
+              <span className="min-w-0 truncate">{t("tabs.group.new")}</span>
+            </button>
+            {(props.currentGroupId || props.selection) && (
               <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  props.selection?.onNewGroup();
+                  if (props.selection) props.selection.onMoveTo(null);
+                  else props.onMoveTo(null);
                   props.onClose();
                 }}
                 className={ITEM_CLASS}
               >
-                <Icon name="plus" size={12} className="shrink-0 text-graphite-500" />
-                <span className="min-w-0 truncate">{t("tabs.newGroupWithSelected")}</span>
+                <Icon name="folderOpen" size={12} className="shrink-0 text-graphite-500" />
+                <span className="min-w-0 truncate">{t("tabs.group.noGroup")}</span>
               </button>
+            )}
+          </div>
+          <div className="my-1 h-px bg-graphite-800" />
+          {props.selection ? (
+            <>
               <button
                 type="button"
                 role="menuitem"
@@ -202,71 +226,35 @@ export default function TabMenu(props: TabMenuProps) {
                 <Icon name="minus" size={12} className="shrink-0" />
                 <span className="min-w-0 truncate">{t("tabs.clearSelection")}</span>
               </button>
-              <div className="my-1 h-px bg-graphite-800" />
             </>
-          )}
-          {/* Закреплённая вкладка никогда не входит в группу: блок перемещения ей не нужен */}
-          {!props.pinned && (
+          ) : (
             <>
-              <div className={HEADING_CLASS}>{t("tabs.group.moveTo")}</div>
-              <div className="max-h-56 overflow-y-auto">
-                {props.groups
-                  .filter((group) => group.id !== props.currentGroupId)
-                  .map((group) => groupRow(group, (id) => props.onMoveTo(id)))}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    props.onNewGroup();
-                    props.onClose();
-                  }}
-                  className={ITEM_CLASS}
-                >
-                  <Icon name="plus" size={12} className="shrink-0 text-graphite-500" />
-                  <span className="min-w-0 truncate">{t("tabs.group.new")}</span>
-                </button>
-                {props.currentGroupId && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      props.onMoveTo(null);
-                      props.onClose();
-                    }}
-                    className={ITEM_CLASS}
-                  >
-                    <Icon name="folderOpen" size={12} className="shrink-0 text-graphite-500" />
-                    <span className="min-w-0 truncate">{t("tabs.group.noGroup")}</span>
-                  </button>
-                )}
-              </div>
-              <div className="my-1 h-px bg-graphite-800" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  props.onTogglePin();
+                  props.onClose();
+                }}
+                className={ITEM_CLASS}
+              >
+                <Icon name="pin" size={12} className="shrink-0 text-graphite-500" />
+                <span className="min-w-0 truncate">{props.pinned ? t("tabs.unpin") : t("tabs.pin")}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  props.onCloseTab();
+                  props.onClose();
+                }}
+                className={MUTED_CLASS}
+              >
+                <Icon name="x" size={12} className="shrink-0" />
+                <span className="min-w-0 truncate">{t("tabs.close")}</span>
+              </button>
             </>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              props.onTogglePin();
-              props.onClose();
-            }}
-            className={ITEM_CLASS}
-          >
-            <Icon name="pin" size={12} className="shrink-0 text-graphite-500" />
-            <span className="min-w-0 truncate">{props.pinned ? t("tabs.unpin") : t("tabs.pin")}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              props.onCloseTab();
-              props.onClose();
-            }}
-            className={MUTED_CLASS}
-          >
-            <Icon name="x" size={12} className="shrink-0" />
-            <span className="min-w-0 truncate">{t("tabs.close")}</span>
-          </button>
         </>
       ) : (
         <>

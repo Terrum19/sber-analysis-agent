@@ -102,6 +102,15 @@ export default function TopHeader({ active }: { active: WorkspaceTab }) {
     () => entries.flatMap((entry) => (entry.type === "tab" ? [tabKey(entry.tab)] : [])),
     [entries],
   );
+  // Только группы, реально присутствующие на полосе вкладок (не пустые и не скрытые)
+  const stripGroupIds = useMemo(
+    () => new Set(entries.flatMap((entry) => (entry.type === "group" ? [entry.group.id] : []))),
+    [entries],
+  );
+  const visibleGroups = useMemo(
+    () => groups.filter((g) => stripGroupIds.has(g.id)),
+    [groups, stripGroupIds],
+  );
 
   // Закреплённые вкладки не сжимаются: у них своя фиксированная ширина и свой счётчик
   const pinnedCount = entries.reduce(
@@ -306,6 +315,7 @@ export default function TopHeader({ active }: { active: WorkspaceTab }) {
 
   function createGroupWithSelection() {
     const keys = selectionKeys();
+    if (keys.length === 0) return;
     const id = createGroup(t("tabs.group.new"));
     moveTabsToGroup(keys, id);
     setEditingGroupId(id);
@@ -371,7 +381,7 @@ export default function TopHeader({ active }: { active: WorkspaceTab }) {
               dragging={dragKey !== null && dragKey === tabKey(entry.tab)}
               dropTarget={dragKey !== null && overKey === tabKey(entry.tab) && dragKey !== tabKey(entry.tab)}
               exiting={presence.exiting.has(entry.id)}
-              groups={groups}
+              groups={visibleGroups}
               onDragStart={setDragKey}
               onDragEnter={(key) => {
                 setOverKey(key);

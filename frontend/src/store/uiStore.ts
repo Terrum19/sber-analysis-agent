@@ -221,6 +221,15 @@ interface UiState {
   pruneDeadTabs: () => void;
 }
 
+/** Убирает группы, у которых нет ни одной вкладки в рабочей области. */
+function pruneEmptyGroups(groups: TabGroup[], tabs: WorkspaceTab[]): TabGroup[] {
+  const used = new Set<string>();
+  for (const tab of tabs) {
+    if (tab.groupId) used.add(tab.groupId);
+  }
+  return groups.filter((g) => used.has(g.id));
+}
+
 export const useUiStore = create<UiState>()(
   persist(
     (set, get) => ({
@@ -292,7 +301,15 @@ export const useUiStore = create<UiState>()(
           if (index < 0) return {};
           const tab = s.tabs[index];
           if (tab.pinned === true) {
-            // Открепление: вкладка возвращается в автоматическую группу текущего режима
+            // Открепление:
+            if (tab.groupId) {
+              // Вкладка в группе: остаётся в той же группе, просто снимает статус закрепления
+              const unpinned = { ...tab } as WorkspaceTab;
+              delete unpinned.pinned;
+              const tabs = s.tabs.map((t, i) => (i === index ? unpinned : t));
+              return { tabs };
+            }
+            // Вкладка вне группы: возвращается в автоматическую группу текущего режима
             const ctx = contextOf(tab);
             const resolved = resolveAutoGroup(tab, ctx, s.autoGroupMode, s.groups);
             const unpinned = { ...tab, groupId: resolved.groupId } as WorkspaceTab;
@@ -300,17 +317,20 @@ export const useUiStore = create<UiState>()(
             const tabs = s.tabs.map((t, i) => (i === index ? unpinned : t));
             return { tabs, groups: resolved.groups };
           }
-          // Закрепление: вкладка выходит из группы и встаёт в начало полосы
+          // Закрепление:
+          // Если вкладка в группе — она остаётся в своей группе
+          // Если вне группы — встаёт в начало полосы
           const pinned = { ...tab, pinned: true } as WorkspaceTab;
-          delete pinned.groupId;
-          return { tabs: pinnedFirst(s.tabs.map((t, i) => (i === index ? pinned : t))) };
+          const nextTabs = s.tabs.map((t, i) => (i === index ? pinned : t));
+          return { tabs: pinnedFirst(nextTabs) };
         }),
       closeTab: (tab) => {
         const tabs = get().tabs;
         const index = tabs.findIndex((t) => tabKey(t) === tabKey(tab));
         if (index < 0) return null;
         const next = tabs.filter((_, i) => i !== index);
-        set({ tabs: next });
+        const groups = pruneEmptyGroups(get().groups, next);
+        set({ tabs: next, groups });
         return next[Math.min(index, next.length - 1)] ?? null;
       },
       closeTabs: (keys) => {
@@ -319,13 +339,14 @@ export const useUiStore = create<UiState>()(
         const kept: { tab: WorkspaceTab; index: number }[] = [];
         let lastClosed = -1;
         tabs.forEach((tab, index) => {
-          // Закреплённые вкладки не закрываются никогда
-          if (tab.pinned === true || !wanted.has(tabKey(tab))) kept.push({ tab, index });
+          // Закреплённые вкладки вне групп не закрываются пачкой
+          if ((tab.pinned === true && !tab.groupId) || !wanted.has(tabKey(tab))) kept.push({ tab, index });
           else lastClosed = index;
         });
         if (lastClosed < 0) return null;
         const next = kept.length > 0 ? kept.map((entry) => entry.tab) : [WELCOME_TAB];
-        set({ tabs: next });
+        const groups = pruneEmptyGroups(get().groups, next);
+        set({ tabs: next, groups });
         // Активной становится соседняя справа вкладка, иначе последняя оставшаяся
         const neighbour = kept.find((entry) => entry.index > lastClosed) ?? kept[kept.length - 1];
         return neighbour ? neighbour.tab : (next[next.length - 1] ?? null);
@@ -333,7 +354,8 @@ export const useUiStore = create<UiState>()(
       closeAllTabs: () => {
         const kept = get().tabs.filter((tab) => tab.pinned === true);
         const next = kept.length > 0 ? kept : [WELCOME_TAB];
-        set({ tabs: next });
+        const groups = pruneEmptyGroups(get().groups, next);
+        set({ tabs: next, groups });
         return next[next.length - 1] ?? null;
       },
       closeTabsForSessions: (sessionIds, artifactIds = [], dashboardIds = []) => {
@@ -350,7 +372,7 @@ export const useUiStore = create<UiState>()(
           });
           const tabs = next.length > 0 ? next : [WELCOME_TAB];
           nextTab = tabs[tabs.length - 1] ?? null;
-          return { tabs };
+          return { tabs, groups: pruneEmptyGroups(s.groups, tabs) };
         });
         return nextTab;
       },
@@ -358,18 +380,19 @@ export const useUiStore = create<UiState>()(
         set((s) => {
           if (groupId && !s.groups.some((group) => group.id === groupId)) return {};
           const tabs = setTabGroup(s.tabs, key, groupId ?? undefined);
-          return tabs === s.tabs ? {} : { tabs };
+          if (tabs === s.tabs) return {};
+          return { tabs: pinnedFirst(tabs), groups: pruneEmptyGroups(s.groups, tabs) };
         }),
       moveTabsToGroup: (keys, groupId) =>
         set((s) => {
           if (groupId && !s.groups.some((group) => group.id === groupId)) return {};
-          // Закреплённые вкладки не входят в группы: их ключи игнорируются
           const allowed = (Array.isArray(keys) ? keys : []).filter((key) => {
             const tab = s.tabs.find((t) => tabKey(t) === key);
-            return tab !== undefined && tab.pinned !== true;
+            return tab !== undefined;
           });
           const tabs = moveTabsToGroupPure(s.tabs, allowed, groupId ?? undefined);
-          return tabs === s.tabs ? {} : { tabs };
+          if (tabs === s.tabs) return {};
+          return { tabs: pinnedFirst(tabs), groups: pruneEmptyGroups(s.groups, tabs) };
         }),
       createGroup: (name, color) => {
         const groups = get().groups;
@@ -407,14 +430,15 @@ export const useUiStore = create<UiState>()(
       dissolveGroup: (id) =>
         set((s) => {
           if (!s.groups.some((group) => group.id === id)) return {};
-          // Вкладки остаются открытыми и просто выходят из группы
+          // Вкладки остаются открытыми, выходят из группы, статус закрепления спадает
           const tabs = s.tabs.map((tab) => {
             if (tab.groupId !== id) return tab;
             const clone = { ...tab } as WorkspaceTab;
             delete clone.groupId;
+            delete clone.pinned;
             return clone;
           });
-          return { groups: normalizeGroups(s.groups.filter((group) => group.id !== id)), tabs };
+          return { groups: normalizeGroups(s.groups.filter((group) => group.id !== id)), tabs: pinnedFirst(tabs) };
         }),
       deleteGroupAndCloseTabs: (id) => {
         if (!get().groups.some((group) => group.id === id)) return null;
@@ -428,7 +452,7 @@ export const useUiStore = create<UiState>()(
       dissolveAllGroups: () =>
         set((s) => {
           if (s.groups.length === 0) return {};
-          return { groups: [], tabs: ungroupAll(s.tabs) };
+          return { groups: [], tabs: pinnedFirst(ungroupAll(s.tabs)) };
         }),
       reorderGroup: (fromId, toId) =>
         set((s) => {
@@ -463,8 +487,15 @@ export const useUiStore = create<UiState>()(
             ? s.tabs.filter((tab) => tab.kind !== "artifact" || Boolean(tab.id && artifacts[tab.id]))
             : s.tabs;
           const tabs = dedupeTabs(alive);
-          if (tabs.length === s.tabs.length && tabs.every((tab, i) => tab === s.tabs[i])) return {};
-          return { tabs: tabs.length > 0 ? tabs : [WELCOME_TAB] };
+          const nextTabs = tabs.length > 0 ? tabs : [WELCOME_TAB];
+          const nextGroups = pruneEmptyGroups(s.groups, nextTabs);
+          if (
+            nextTabs.length === s.tabs.length &&
+            nextTabs.every((tab, i) => tab === s.tabs[i]) &&
+            nextGroups.length === s.groups.length
+          )
+            return {};
+          return { tabs: nextTabs, groups: nextGroups };
         });
       },
     }),
@@ -497,6 +528,8 @@ export const useUiStore = create<UiState>()(
         const groupsRaw = Array.isArray(raw.groups) ? (raw.groups as TabGroup[]) : currentState.groups;
         const tabs = dedupeTabs(tabsRaw);
         const nextTabs = tabs.length > 0 ? tabs : currentState.tabs;
+        const used = new Set(nextTabs.flatMap((t) => (t.groupId ? [t.groupId] : [])));
+        const validGroups = groupsRaw.filter((g) => g && used.has(g.id));
         // Осознанное следствие правила «чистого старта»: группу, развёрнутую вручную,
         // после следующей загрузки снова свернёт, если в ней COLLAPSE_ON_LOAD_MIN и больше
         // вкладок. Так задумано, это не ошибка. В живом сеансе ничего не сворачивается.
@@ -504,7 +537,7 @@ export const useUiStore = create<UiState>()(
           ...currentState,
           ...raw,
           tabs: nextTabs,
-          groups: collapseLargeGroupsOnLoad(nextTabs, normalizeGroups(groupsRaw)),
+          groups: collapseLargeGroupsOnLoad(nextTabs, normalizeGroups(validGroups)),
           autoGroupMode: isAutoGroupMode(raw.autoGroupMode) ? raw.autoGroupMode : currentState.autoGroupMode,
           locale: "ru",
         } as UiState;

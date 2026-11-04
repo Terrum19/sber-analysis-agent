@@ -417,10 +417,27 @@ test("collapseLargeGroupsOnLoad: мусор на входе не бросает"
 
 // --- Закреплённые вкладки, режимы автогруппировки и массовые операции ---
 
-test("buildStrip: закреплённая вкладка всегда отдельная и не считается участником группы", () => {
+test("buildStrip: закреплённая вкладка с groupId входит в группу и идёт первой среди её участников", () => {
   const groups: TabGroup[] = [{ id: "g-chat", name: "Чаты", color: "blue", collapsed: false, auto: "session", order: 0 }];
   const tabs: TabLike[] = [
+    { kind: "session", id: "s1", groupId: "g-chat" },
     { kind: "session", id: "s0", pinned: true, groupId: "g-chat" },
+    { kind: "session", id: "s2", groupId: "g-chat" },
+  ];
+  const strip = buildStrip(tabs, groups);
+  assert.equal(strip.length, 1);
+  const [groupItem] = strip;
+  if (groupItem.type !== "group") assert.fail("ожидалась плашка группы");
+  assert.equal(groupItem.group.id, "g-chat");
+  // закреплённый участник отсортирован первым внутри группы
+  assert.deepEqual(groupItem.tabs.map(tabKeyOf), ["session:s0", "session:s1", "session:s2"]);
+  assert.equal(groupItem.tabs[0].pinned, true);
+});
+
+test("buildStrip: закреплённая вкладка без groupId — одиночная вкладка в начале полосы", () => {
+  const groups: TabGroup[] = [{ id: "g-chat", name: "Чаты", color: "blue", collapsed: false, auto: "session", order: 0 }];
+  const tabs: TabLike[] = [
+    { kind: "welcome", pinned: true },
     { kind: "session", id: "s1", groupId: "g-chat" },
     { kind: "session", id: "s2", groupId: "g-chat" },
   ];
@@ -430,10 +447,9 @@ test("buildStrip: закреплённая вкладка всегда отде�
   if (first.type !== "tab" || second.type !== "group") assert.fail("ожидались вкладка и плашка группы");
   assert.equal(first.tab.pinned, true);
   assert.equal(second.group.id, "g-chat");
-  assert.deepEqual(second.tabs.map(tabKeyOf), ["session:s1", "session:s2"]);
 });
 
-test("buildStrip: закреплённая вкладка не добивает автоматическую группу до плашки", () => {
+test("buildStrip: закреплённая вкладка добивает автоматическую группу до плашки", () => {
   const groups: TabGroup[] = [
     { id: "auto-session", name: "Чаты", color: "blue", collapsed: false, auto: "session", order: 0 },
   ];
@@ -441,8 +457,10 @@ test("buildStrip: закреплённая вкладка не добивает 
     { kind: "session", id: "s0", pinned: true, groupId: "auto-session" },
     { kind: "session", id: "s1", groupId: "auto-session" },
   ];
-  // у автоматической группы всего один настоящий участник — плашки нет
-  assert.deepEqual(buildStrip(tabs, groups).map((item) => item.type), ["tab", "tab"]);
+  // 2 участника (включая закреплённую) — плашка появляется
+  const strip = buildStrip(tabs, groups);
+  assert.equal(strip.length, 1);
+  assert.equal(strip[0].type, "group");
 });
 
 test("pinnedFirst: стабильная перестановка, закреплённые вперёд", () => {
@@ -485,7 +503,7 @@ test("moveTabsToGroup: пачка одним действием, снятие г
   assert.equal(moveTabsToGroup(tabs, [], "g-x"), tabs);
 });
 
-test("ungroupAll: снимает группу у всех, включая закреплённые", () => {
+test("ungroupAll: снимает группу у всех, при расформировании статус закрепления спадает", () => {
   const tabs: TabLike[] = [
     { kind: "welcome", pinned: true, groupId: "g" },
     { kind: "session", id: "s1", groupId: "g" },
@@ -493,6 +511,7 @@ test("ungroupAll: снимает группу у всех, включая зак
   ];
   const out = ungroupAll(tabs);
   assert.deepEqual(out.map((tab) => tab.groupId), [undefined, undefined, undefined]);
+  assert.equal(out[0].pinned, undefined);
   assert.equal(ungroupAll(out), out);
 });
 
@@ -597,7 +616,7 @@ test("regroupTabs: режим dataset — по одному источнику �
   assert.equal(typed.tabs.find((tab) => tabKeyOf(tab) === "artifact:a1")?.groupId, "auto-table");
 });
 
-test("regroupTabs: закреплённые выходят из групп, опустевшие автоматические исчезают", () => {
+test("regroupTabs: закреплённые в пользовательских группах сохраняются, опустевшие авто исчезают", () => {
   const manual: TabGroup = { id: "g-manual", name: "Моя", color: "blue", collapsed: false, order: 0 };
   const autoChart: TabGroup = { id: "auto-chart", name: "Графики", color: "green", collapsed: false, auto: "chart", order: 1 };
   const tabs: TabLike[] = [
@@ -605,7 +624,8 @@ test("regroupTabs: закреплённые выходят из групп, оп
     { kind: "session", id: "s2", groupId: "g-manual" },
   ];
   const out = regroupTabs(tabs, [manual, autoChart], "type", () => ({}));
-  assert.equal(out.tabs[0].groupId, undefined);
+  assert.equal(out.tabs[0].groupId, "g-manual");
+  assert.equal(out.tabs[0].pinned, true);
   assert.equal(out.tabs[1].groupId, "g-manual");
   // auto-chart остался без участников — исчез; пользовательская группа на месте
   assert.deepEqual(out.groups.map((group) => group.id), ["g-manual"]);
@@ -639,3 +659,35 @@ test("migrateLegacyTabs: закрепляет приветствие и сохр
   assert.equal(junk.tabs.find((tab) => tabKeyOf(tab) === "session:s1")?.pinned, undefined);
   assert.equal(junk.tabs.find((tab) => tab.kind === "welcome")?.pinned, true);
 });
+
+test("buildStrip: группа только из закреплённых вкладок создаёт плашку и содержит участников", () => {
+  const manual: TabGroup = { id: "g-pinned", name: "Закреплённые", color: "amber", collapsed: false, order: 0 };
+  const tabs: TabLike[] = [
+    { kind: "session", id: "s1", pinned: true, groupId: "g-pinned" },
+    { kind: "session", id: "s2", pinned: true, groupId: "g-pinned" },
+  ];
+  const strip = buildStrip(tabs, [manual]);
+  assert.equal(strip.length, 1);
+  assert.equal(strip[0].type, "group");
+  if (strip[0].type === "group") {
+    assert.equal(strip[0].group.id, "g-pinned");
+    assert.equal(strip[0].tabs.length, 2);
+    assert.equal(strip[0].tabs[0].pinned, true);
+    assert.equal(strip[0].tabs[1].pinned, true);
+  }
+});
+
+test("moveTabsToGroup: закреплённые вкладки можно переместить в группу, сохраняя статус pinned", () => {
+  const tabs: TabLike[] = [
+    { kind: "session", id: "s1", pinned: true },
+    { kind: "session", id: "s2", pinned: true },
+    { kind: "artifact", id: "a1" },
+  ];
+  const moved = moveTabsToGroup(tabs, ["session:s1", "session:s2"], "g-new");
+  assert.equal(moved[0].groupId, "g-new");
+  assert.equal(moved[0].pinned, true);
+  assert.equal(moved[1].groupId, "g-new");
+  assert.equal(moved[1].pinned, true);
+  assert.equal(moved[2].groupId, undefined);
+});
+
