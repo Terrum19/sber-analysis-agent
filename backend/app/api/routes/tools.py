@@ -171,7 +171,9 @@ async def create_tool(
                 try:
                     db.execute(f'DROP TABLE IF EXISTS "{test_tbl}"')
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc)
+                    logger.debug(
+                        "Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc
+                    )
         except Exception as exc:
             logger.warning("Тестовый прогон инструмента %s провалился: %s", req.name, exc)
             raise HTTPException(
@@ -267,7 +269,9 @@ async def test_tool(
         with db.lock:
             result_table = temp_tool.execute(db, req.table_name, parsed)
             preview_rows = db.query(f"SELECT * FROM {identifier(result_table)} LIMIT 10")
-            total_count = db.query(f"SELECT count(*) AS cnt FROM {identifier(result_table)}")[0]["cnt"]
+            total_count = db.query(f"SELECT count(*) AS cnt FROM {identifier(result_table)}")[0][
+                "cnt"
+            ]
         columns = list(preview_rows[0].keys()) if preview_rows else []
 
         return ToolTestResponse(
