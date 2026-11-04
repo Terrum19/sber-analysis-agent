@@ -111,6 +111,8 @@ class Assurance:
         except Exception as exc:
             logger.exception("проверка: повторный критик не ответил")
             yield _progress_event("review", "failed", round=2, error=str(exc))
+            # Оговорки первого раунда (по данным, не по формулировке) не должны пропасть.
+            self._caveats(answer, review)
             memory.record_review(review_payload(review, 1, action), draft=draft)
             return
         yield _progress_event("review", "finished", round=2)
