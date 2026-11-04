@@ -240,6 +240,54 @@ body {
   }
 }
 
+/* Ползунки панели настройки графика: тонкая дорожка и круглая ручка в цветах темы */
+.tile-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+.tile-range:focus { outline: none; }
+.tile-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgb(var(--g-700));
+}
+.tile-range::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgb(var(--g-700));
+}
+.tile-range::-moz-range-progress {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgb(var(--g-300));
+}
+.tile-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border-radius: 9999px;
+  background: rgb(var(--g-100));
+  border: 2px solid rgb(var(--g-900));
+  box-shadow: 0 0 0 1px rgb(var(--g-600));
+  transition: transform 0.1s;
+}
+.tile-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: rgb(var(--g-100));
+  border: 2px solid rgb(var(--g-900));
+  box-shadow: 0 0 0 1px rgb(var(--g-600));
+}
+.tile-range:hover::-webkit-slider-thumb,
+.tile-range:active::-webkit-slider-thumb { transform: scale(1.2); }
+.tile-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(var(--g-400)); }
+
 /*
  * Группы вкладок: плавная смена размеров и цвета снимается отдельным классом,
  * чтобы не задевать остальные переходы интерфейса.

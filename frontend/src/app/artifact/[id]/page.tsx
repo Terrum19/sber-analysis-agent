@@ -9,6 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import DashboardTile from "@/components/canvas/DashboardTile";
+import TileEditPanel from "@/components/canvas/TileEditPanel";
+import { useTileEdit } from "@/hooks/useTileEdit";
 import AnswerExport from "@/components/chat/AnswerExport";
 import Icon from "@/components/ui/Icon";
 import { useAskAgent } from "@/hooks/useAskAgent";
@@ -26,6 +28,13 @@ export default function ArtifactPage({ params }: { params: { id: string } }) {
   // Артефакты лежат в localStorage: до монтирования сервер их не видит
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // Правка графика на весь экран (F-21): плитка артефакта живёт в браузере
+  const updateArtifactTile = useArtifactStore((s) => s.updateArtifactTile);
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy } = useTileEdit({
+    dashboardId: null,
+    tiles: artifact ? [artifact.tile] : [],
+    onTilesChange: ([tile]) => tile && updateArtifactTile(params.id, tile),
+  });
 
   return (
     <WorkspaceShell
@@ -93,7 +102,19 @@ export default function ArtifactPage({ params }: { params: { id: string } }) {
             <DashboardTile
               tile={artifact.tile}
               large
+              onEditChart={(rect) => openEdit(0, rect)}
             />
+            {editState && (
+              <TileEditPanel
+                tile={artifact.tile}
+                anchorRect={editState.anchorRect}
+                busy={busy}
+                onApply={(edit) => void applyEdit(0, { edit })}
+                onReset={() => void applyEdit(0, { reset: true })}
+          onPreview={(edit) => previewEdit(0, edit)}
+                onClose={closeEdit}
+              />
+            )}
           </div>
         </div>
       ) : (
