@@ -16,6 +16,8 @@ const PATHS = {
   x: "M6 6l12 12M18 6 6 18",
   refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
   download: "M12 4v11m0 0-4-4m4 4 4-4M4 19h16",
+  file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6",
+  fileText: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8",
   pencil: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   sliders: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   panelRight: "M4 5h16v14H4zM15 5v14",
