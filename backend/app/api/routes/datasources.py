@@ -6,9 +6,14 @@
 источнику есть описание — комментарии колонок или приложенный документ, —
 названия и описания колонок переносятся в паспорт в фоне (ingest.describe),
 затем там же строится описание «что передо мной» и название таблицы
-(ingest.summarize). Готовое описание, название и итог переноса отдаёт
-GET /tables/{table}; PATCH /tables/{table} сохраняет название, которое
-задал пользователь. Имя таблицы в DuckDB при этом не меняется.
+(ingest.summarize). Готовое описание, название, итог переноса и ход
+фоновой работы (progress) отдаёт GET /tables/{table}; PATCH /tables/{table}
+сохраняет название, которое задал пользователь. Имя таблицы в DuckDB при
+этом не меняется. POST /tables/{table}/describe повторяет фоновое описание
+таблицы («Повторить», с force — «Описать заново»), POST /tables/{table}/description
+принимает документ-описание к уже подключённой таблице. Документ-описание CSV хранится рядом с
+файлами источника (DESCRIPTION_FILE): по нему повтор работает и после
+перезапуска.
 Источник БД запоминается и переподключается после рестарта (core/data/restore.py).
 CSV-источник — это файлы в storage/uploads/<id> и постоянные таблицы DuckDB,
 помеченные комментарием «csv:<id>/<файл>»; DELETE удаляет и то и другое.
@@ -18,6 +23,7 @@ import asyncio
 import logging
 import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
@@ -26,10 +32,16 @@ import duckdb
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 
 from app.api.deps import get_db
-from app.api.schemas.datasource import DatasourceCreate, DatasourceOut, TableBrief, TableRename
+from app.api.schemas.datasource import (
+    DatasourceCreate,
+    DatasourceOut,
+    DescribeProgressOut,
+    TableBrief,
+    TableRename,
+)
 from app.config import settings
 from app.core.dashboards.store import DashboardStore
-from app.core.data import ingest, overview, relations, restore
+from app.core.data import ingest, overview, relations, restore, table_origin
 from app.core.data.connectors.base import BaseConnector
 from app.core.data.connectors.clickhouse import (
     ClickHouseConnectionError,
@@ -49,6 +61,8 @@ from app.core.data.connectors.postgres import (
 )
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.data.profiling import TableProfile
+from app.core.llm.usage import track_usage
+from app.core.memory.datasource_store import DatasourceStore
 from app.core.memory.profile_memory import ProfileMemory
 from app.core.memory.session_memory import SessionMemory
 
@@ -58,6 +72,7 @@ router = APIRouter()
 UPLOAD_CHUNK = 1 << 20
 DESCRIPTION_MAX_BYTES = 1 << 20
 CSV_DATASOURCE = re.compile(r"csv_[0-9a-f]+")
+DESCRIPTION_FILE = "description.txt"
 
 
 def uploads_dir() -> Path:
@@ -120,7 +135,12 @@ def brief(db: DuckDBManager, profile: TableProfile, warnings: list[str]) -> Tabl
         summary,
         memory.load_display_name(table),
         memory.load_enrichment(table),
-    ).model_copy(update={"summary_pending": summary is None and ingest.summarizing(table)})
+    ).model_copy(
+        update={
+            "summary_pending": summary is None and ingest.summarizing(table),
+            "progress": DescribeProgressOut.from_progress(ingest.progress(table)),
+        }
+    )
 
 
 def too_large(name: str) -> HTTPException:
@@ -162,14 +182,18 @@ async def _describe_tables(
     document: str | None,
     job: ingest.DescribeJob,
 ) -> None:
+    track_usage(ingest.usage_sink(job))
     try:
         await ingest.describe(connector, db, tables, document, job=job)
     except Exception:
         logger.exception("Описание таблиц %s не перенесено в паспорт", tables)
         with db.lock:
-            ProfileMemory(db).fail_pending(job.run)
+            failed = ProfileMemory(db).fail_pending(job.run)
+        for table in failed:
+            if table in job.progress:
+                job.progress[table].fail("columns", "error")
     try:
-        await ingest.summarize(db, tables)
+        await ingest.summarize(db, tables, job=job)
     except Exception:
         logger.exception("Описание «что передо мной» для таблиц %s не построено", tables)
 
@@ -209,6 +233,8 @@ def attach_csv(
             target = folder / f"{name}.csv"
             store_upload(upload, target, limit)
             paths[name] = str(target)
+        if document is not None and document.strip():
+            (folder / DESCRIPTION_FILE).write_text(document, encoding="utf-8")
         connector = CSVConnector(paths, datasource_id)
         with db.lock:
             profiles = ingest.attach(connector, db)
@@ -262,6 +288,98 @@ def attach_db(
     return DatasourceOut(
         datasource_id=datasource_id, kind=payload.kind, tables=tables, profiles=summaries
     )
+
+
+def csv_source(db: DuckDBManager, table: str) -> tuple[BaseConnector, str | None] | None:
+    """Коннектор и документ CSV-таблицы по её комментарию: для повтора после перезапуска.
+
+    Комментарии колонок CSV-коннектор читает из DuckDB, файлы ему не нужны.
+    Не CSV-таблица — None.
+    """
+    origin = table_origin.origin(db, table)
+    if origin is None or origin.kind != "csv":
+        return None
+    datasource = origin.datasource_id
+    if datasource is None or not CSV_DATASOURCE.fullmatch(datasource):
+        return CSVConnector({}, datasource), None
+    path = uploads_dir() / datasource / DESCRIPTION_FILE
+    document = path.read_text(encoding="utf-8") if path.is_file() else None
+    return CSVConnector({}, datasource), document
+
+
+def table_source(db: DuckDBManager, table: str) -> tuple[TableProfile, BaseConnector, str | None]:
+    """Профиль, коннектор и документ таблицы для нового описания. Под db.lock.
+
+    404 — паспорта нет; 409 — описание ещё идёт или источник таблицы неизвестен
+    (БД, не восстановленная после перезапуска).
+    """
+    profile = ProfileMemory(db).load_profile(table)
+    if profile is None:
+        raise HTTPException(status_code=404, detail=f"Паспорта таблицы «{table}» нет.")
+    if ingest.describing(table):
+        raise HTTPException(status_code=409, detail="Описание таблицы ещё идёт.")
+    found = ingest.source(table) or csv_source(db, table)
+    if found is None:
+        raise HTTPException(
+            status_code=409, detail="Источник таблицы не найден: подключите его заново."
+        )
+    return profile, *found
+
+
+@router.post("/tables/{table}/describe", response_model=TableBrief)
+def redescribe(
+    table: str,
+    db: Annotated[DuckDBManager, Depends(get_db)],
+    background: BackgroundTasks,
+    force: bool = False,
+) -> TableBrief:
+    """Описать таблицу заново: перенос описания колонок, затем описание таблицы.
+
+    Без force («Повторить» после сбоя) LLM не разбирает колонки, перенесённые в
+    прошлый раз, и не строит заново готовое описание таблицы: повторяется
+    только то, что не удалось. С force («Описать заново») всё строится заново;
+    название, которое задал пользователь, остаётся.
+    """
+    with db.lock:
+        profile, connector, document = table_source(db, table)
+        job = ingest.mark_pending(connector, db, [table], document, force=force)
+        summary = brief(db, profile, [])
+    background.add_task(describe_tables, connector, db, [table], document, job)
+    return summary
+
+
+@router.post("/tables/{table}/description", response_model=TableBrief)
+def upload_description(
+    table: str,
+    description: Annotated[UploadFile, File()],
+    db: Annotated[DuckDBManager, Depends(get_db)],
+    background: BackgroundTasks,
+) -> TableBrief:
+    """Документ-описание к уже подключённой таблице, затем её описание заново.
+
+    Документ становится описанием всего источника: у CSV — description.txt
+    рядом с файлами, у БД — в сохранённом источнике; другие таблицы источника
+    увидят его при своём «Описать заново». Колонки, которых документ касается,
+    LLM разбирает заново: их fingerprint зависит от документа.
+    """
+    document = read_description(description)
+    if not document or not document.strip():
+        raise HTTPException(status_code=400, detail="Документ-описание пуст.")
+    with db.lock:
+        profile, connector, _ = table_source(db, table)
+        origin = table_origin.origin(db, table)
+        if origin is not None and origin.kind == "csv" and origin.datasource_id:
+            if CSV_DATASOURCE.fullmatch(origin.datasource_id):
+                folder = uploads_dir() / origin.datasource_id
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / DESCRIPTION_FILE).write_text(document, encoding="utf-8")
+        elif origin is not None and origin.record is not None:
+            DatasourceStore().save(replace(origin.record, description=document))
+        ingest.replace_document(connector, document)
+        job = ingest.mark_pending(connector, db, [table], document)
+        summary = brief(db, profile, [])
+    background.add_task(describe_tables, connector, db, [table], document, job)
+    return summary
 
 
 def legacy_files(folder: Path) -> list[str]:

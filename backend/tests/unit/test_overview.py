@@ -86,6 +86,16 @@ async def test_second_call_does_not_reach_llm(db) -> None:
     assert ProfileMemory(db).load_display_name("orders") == "Заказы по регионам"
 
 
+async def test_force_rebuilds_summary_but_keeps_user_name(db) -> None:
+    orders(db)
+    llm = CountingLLM()
+    await overview.describe_dataset(db, "orders", llm)
+    ProfileMemory(db).save_display_name("orders", "Мои заказы")
+    await overview.describe_dataset(db, "orders", CountingLLM(answer="Новое описание."), force=True)
+    assert overview.cached_summary(db, "orders") == "Новое описание."
+    assert ProfileMemory(db).load_display_name("orders") == "Мои заказы"
+
+
 async def test_unparsed_json_asks_for_plain_text(db) -> None:
     orders(db)
     llm = TextOnlyLLM()
@@ -425,7 +435,7 @@ async def test_summarize_continues_after_failed_table(db, monkeypatch, caplog) -
     ProfileMemory(db).save_profile(profile_table(db, "other"))
     described = []
 
-    async def describe_dataset(db, table, llm):
+    async def describe_dataset(db, table, llm, force=False):
         described.append(table)
         if table == "orders":
             raise RuntimeError("сбой")

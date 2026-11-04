@@ -32,6 +32,17 @@
   --kpi: 163 154 240;
   --danger: 208 59 59;
 
+  /* Группы вкладок: на тёмном фоне — светлее и мягче, чтобы 12px текст читался
+     и на подложке, и на 15% заливке чипа. Оттенки взяты из палитры --viz-*. */
+  --tab-slate: 163 179 201;
+  --tab-blue: 107 167 240;
+  --tab-green: 61 191 142;
+  --tab-amber: 227 165 46;
+  --tab-rose: 236 126 160;
+  --tab-violet: 169 159 240;
+  --tab-cyan: 79 195 212;
+  --tab-orange: 240 133 77;
+
   --viz-1: #3987e5;
   --viz-2: #d95926;
   --viz-3: #199e70;
@@ -70,6 +81,16 @@
   --bad: 192 48 48;
   --kpi: 91 75 196;
   --danger: 192 48 48;
+
+  /* Группы вкладок: на светлом фоне — темнее, чтобы текст и 15% заливка чипа читались. */
+  --tab-slate: 71 85 105;
+  --tab-blue: 29 95 176;
+  --tab-green: 20 104 76;
+  --tab-amber: 128 84 0;
+  --tab-rose: 172 32 80;
+  --tab-violet: 91 75 196;
+  --tab-cyan: 10 98 112;
+  --tab-orange: 163 60 10;
 
   --viz-1: #2a78d6;
   --viz-2: #eb6834;
@@ -266,3 +287,25 @@ body {
 .tile-range:hover::-webkit-slider-thumb,
 .tile-range:active::-webkit-slider-thumb { transform: scale(1.2); }
 .tile-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(var(--g-400)); }
+
+/*
+ * Группы вкладок: плавная смена размеров и цвета снимается отдельным классом,
+ * чтобы не задевать остальные переходы интерфейса.
+ * Плоское правило вне @layer — класс не вырезается, даже пока его никто не использует.
+ */
+.tab-transition {
+  transition: width 180ms ease-out, max-width 180ms ease-out, opacity 150ms ease-out,
+    transform 180ms ease-out;
+}
+
+/* Уменьшение движения: гасим только новые анимации вкладок и .tab-transition. */
+@media (prefers-reduced-motion: reduce) {
+  [data-motion="tab"] {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .tab-transition {
+    transition: none;
+  }
+}

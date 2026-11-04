@@ -81,9 +81,12 @@ def connection_string(record: DatasourceRecord) -> str | None:
 
 
 def restore_source(db, record: DatasourceRecord, dsn: str) -> list[str]:
+    """Переподключить источник; его таблицы и документ запоминаются для повтора описания."""
     connector = build_connector(record.kind, dsn, record.db_schema)
     with db.lock:
-        return ingest.restore(connector, db)
+        tables = ingest.restore(connector, db)
+    ingest.keep_source(connector, tables, record.description)
+    return tables
 
 
 async def restore_saved_sources(db, store: DatasourceStore | None = None) -> list[str]:

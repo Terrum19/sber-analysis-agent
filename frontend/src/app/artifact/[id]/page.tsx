@@ -15,6 +15,7 @@ import AnswerExport from "@/components/chat/AnswerExport";
 import Icon from "@/components/ui/Icon";
 import { useAskAgent } from "@/hooks/useAskAgent";
 import { drillQuestion } from "@/lib/chartSelection";
+import { chartTypeOf } from "@/lib/chartTypes";
 import { useArtifactStore } from "@/store/artifactStore";
 import { useT } from "@/i18n/useT";
 
@@ -36,7 +37,10 @@ export default function ArtifactPage({ params }: { params: { id: string } }) {
   });
 
   return (
-    <WorkspaceShell tab={{ kind: "artifact", id: params.id, title: artifact?.title }}>
+    <WorkspaceShell
+      tab={{ kind: "artifact", id: params.id, title: artifact?.title }}
+      chartType={artifact ? chartTypeOf(artifact.tile) : undefined}
+    >
       {!mounted ? null : artifact ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 md:p-6">
           <div className="flex flex-wrap items-center gap-3">
