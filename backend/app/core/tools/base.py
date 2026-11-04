@@ -212,6 +212,7 @@ class BaseTool(ABC):
     description: str = ""
     kind: ToolKind = "transform"
     Args: type[ToolArgs] = NoArgs
+    is_custom: bool = False
 
     def parse_args(
         self, columns: list[Any] | None = None, arguments: dict[str, Any] | None = None

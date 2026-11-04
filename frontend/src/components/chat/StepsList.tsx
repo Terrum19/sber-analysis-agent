@@ -22,9 +22,14 @@ export default function StepsList({ steps }: { steps: ImportedStep[] }) {
       <ol className="mt-1.5 space-y-1.5 pb-1">
         {steps.map((step, i) => (
           <li key={`${step.step_id ?? i}`} className="space-y-0.5">
-            <div className="text-graphite-200">
+            <div className="text-graphite-200 flex items-center gap-1.5 flex-wrap">
               <span className="font-mono text-graphite-400">{step.tool ?? "—"}</span>
-              {step.purpose ? ` — ${step.purpose}` : ""}
+              {step.is_custom && (
+                <span className="rounded bg-accent/20 border border-accent/40 px-1.5 text-[10px] font-medium text-accent">
+                  {t("tools.customBadgeShort")}
+                </span>
+              )}
+              {step.purpose ? <span>— {step.purpose}</span> : null}
             </div>
             {argumentsText(step) && (
               <div className="break-all font-mono text-[11px] text-graphite-500">{argumentsText(step)}</div>

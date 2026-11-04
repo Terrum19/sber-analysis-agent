@@ -391,9 +391,14 @@ export default function StepDetails({
       <Section title={t("step.operation")}>
         {step.purpose && <div className="text-graphite-200">{step.purpose}</div>}
         {tool && (
-          <div className="text-graphite-400">
-            {tool}
-            {tool !== step.tool && <span className="ml-1.5 font-mono text-[10.5px] text-graphite-500">{step.tool}</span>}
+          <div className="flex items-center gap-2 text-graphite-400">
+            <span>{tool}</span>
+            {tool !== step.tool && <span className="font-mono text-[10.5px] text-graphite-500">{step.tool}</span>}
+            {step.is_custom && (
+              <span className="rounded bg-accent/20 border border-accent/40 px-1.5 text-[10.5px] font-medium text-accent">
+                {t("tools.customBadgeShort")}
+              </span>
+            )}
           </div>
         )}
         <Arguments args={step.arguments} />

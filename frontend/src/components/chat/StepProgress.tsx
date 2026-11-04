@@ -163,6 +163,11 @@ function StepRow({
             {note}
           </span>
         )}
+        {step.is_custom && (
+          <span className="shrink-0 rounded bg-accent/20 border border-accent/40 px-1.5 text-[10.5px] font-medium text-accent">
+            {t("tools.customBadgeShort")}
+          </span>
+        )}
         {added && <span className="shrink-0 rounded bg-graphite-800 px-1 text-[10.5px] text-graphite-300">{t("verify.added")}</span>}
         {step.check?.status === "started" && (
           <span className="inline-flex shrink-0 items-center gap-1 text-graphite-500">

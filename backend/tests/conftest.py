@@ -1,4 +1,8 @@
 import logging
+import os
+
+os.environ.setdefault("NO_PROXY", "*")
+os.environ.setdefault("no_proxy", "*")
 
 import pytest
 

@@ -22,6 +22,13 @@ import type {
   DashboardListItem,
   DashboardUpdatePayload,
 } from "@/types/dashboard";
+import type {
+  CreateToolPayload,
+  TestToolPayload,
+  TestToolResponse,
+  ToolItem,
+  UpdateToolPayload,
+} from "@/types/tools";
 import {
   mockAttachCsv,
   mockAttachDb,
@@ -818,6 +825,85 @@ export async function exportArtifact(
       blob,
       filename: filenameFromDisposition(res.headers.get("Content-Disposition"), fallback),
     };
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function fetchToolsApi(): Promise<ToolItem[]> {
+  if (isMockMode()) {
+    return [];
+  }
+  try {
+    const res = await fetch(`${API}/tools`);
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function createCustomToolApi(payload: CreateToolPayload): Promise<ToolItem> {
+  if (isMockMode()) {
+    throw new ApiError(400, "Mock mode does not support creating tools");
+  }
+  try {
+    const res = await fetch(`${API}/tools`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function testCustomToolApi(payload: TestToolPayload): Promise<TestToolResponse> {
+  if (isMockMode()) {
+    return { success: true, columns: ["test"], preview: [{ test: "mock" }], total_rows: 1 };
+  }
+  try {
+    const res = await fetch(`${API}/tools/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function updateCustomToolApi(name: string, payload: UpdateToolPayload): Promise<ToolItem> {
+  if (isMockMode()) {
+    throw new ApiError(400, "Mock mode does not support updating tools");
+  }
+  try {
+    const res = await fetch(`${API}/tools/${encodeURIComponent(name)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function deleteCustomToolApi(name: string): Promise<{ status: string; name: string }> {
+  if (isMockMode()) {
+    return { status: "deleted", name };
+  }
+  try {
+    const res = await fetch(`${API}/tools/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
   } catch (err) {
     throw toApiError(err);
   }

@@ -94,6 +94,19 @@ class ToolRegistry:
         self._tools[alias] = self.get(tool_name)
         self._hidden.add(alias)
 
+    def unregister(self, name: str) -> None:
+        """Удалить тул из реестра."""
+        self._tools.pop(name, None)
+        self._hidden.discard(name)
+
+    def is_registered(self, name: str) -> bool:
+        """Проверить, зарегистрирован ли тул под именем."""
+        return name in self._tools
+
+    def all_tools(self) -> dict[str, BaseTool]:
+        """Все зарегистрированные инструменты."""
+        return dict(self._tools)
+
     def planner_tools(self) -> list[BaseTool]:
         """Тулы, которые видит планировщик."""
         return [
@@ -174,3 +187,6 @@ for _tool in (
 # Accept the spelling used in external research plans while keeping the
 # Python-friendly canonical name available to callers.
 tool_registry.register_alias("funnel-drop-off", "funnel_drop_off")
+
+BUILTIN_TOOL_NAMES = frozenset(tool_registry._tools.keys())
+
