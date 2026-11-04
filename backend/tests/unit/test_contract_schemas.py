@@ -23,6 +23,7 @@ from app.api.schemas.system import (
 )
 from app.api.schemas.tools import (
     ArgumentDefSchema,
+    CustomToolUpdateRequest,
     ToolItemOut,
 )
 from app.core.tools.custom import ArgumentType
@@ -128,3 +129,10 @@ def test_planner_steps_bounds():
         RuntimeConfigUpdate(max_steps=2)
     with pytest.raises(ValueError):
         RuntimeConfigUpdate(max_steps=26)
+
+
+def test_tool_patch_request_arguments_validator_none():
+    """Verify CustomToolUpdateRequest validator handles arguments=None cleanly."""
+    req = CustomToolUpdateRequest(arguments=None)
+    assert req.arguments is None
+    assert CustomToolUpdateRequest.validate_unique_arguments(None) is None

@@ -69,10 +69,15 @@ def lifecycle_env():
         ):
             yield app, store, sys_store, db
 
-        # Cleanup registry of custom tools
+        # Cleanup registry of custom tools and restore builtin tools & settings
         for tool_name in list(tool_registry.all_tools().keys()):
             if tool_name not in BUILTIN_TOOL_NAMES:
                 tool_registry.unregister(tool_name)
+        for name in BUILTIN_TOOL_NAMES:
+            tool = tool_registry.get_tool(name)
+            if tool is not None:
+                tool.set_enabled(True)
+        settings.agent_max_steps = 12
 
 
 def test_lifespan_startup_resilience_with_broken_tool(lifecycle_env):

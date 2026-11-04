@@ -74,7 +74,10 @@ def available_mb() -> int:
                     return int(line.split()[1]) // 1024
     except OSError:
         pass
-    return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**20
+    try:
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**20
+    except (ValueError, OSError, AttributeError):
+        return 4096
 
 
 def _rss_mb(pid: int) -> int:

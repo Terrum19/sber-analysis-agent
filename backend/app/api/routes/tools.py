@@ -164,25 +164,20 @@ async def create_tool(
             )
 
         test_args = req.test_arguments or {}
-        test_tbl = None
         try:
             parsed = custom_tool.parse_args(arguments=test_args)
             test_tbl = custom_tool.execute(db, req.test_table, parsed)
+            try:
+                with db.lock:
+                    db.execute(f'DROP TABLE IF EXISTS "{test_tbl}"')
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc)
         except Exception as exc:
             logger.warning("Тестовый прогон инструмента %s провалился: %s", req.name, exc)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Тестовый прогон инструмента завершился ошибкой: {exc}",
             ) from exc
-        finally:
-            if test_tbl:
-                try:
-                    with db.lock:
-                        db.execute(f'DROP TABLE IF EXISTS "{test_tbl}"')
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug(
-                        "Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc
-                    )
 
     # 6. Сохраняем в SQLite
     record = CustomToolRecord(

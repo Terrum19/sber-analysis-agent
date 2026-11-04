@@ -84,9 +84,23 @@ def test_validate_code_syntax_python():
     validate_code_syntax("python", "df['margin'] = df['a'] - df['b']\nresult = df")
     with pytest.raises(ValueError, match="Синтаксическая ошибка в коде Python"):
         validate_code_syntax("python", "def broken_func(:\n    pass")
+    # Unknown implementation type exits without error (branch 258->exit)
+    validate_code_syntax("custom_unknown", "any code")
 
 
 def test_validate_safe_python_ast_security():
+    # Allowed imports (branches 213->211, 215->213, 222->211)
+    validate_code_syntax("python", "import math\nresult = df")
+    validate_code_syntax("python", "from math import sqrt\nresult = df")
+
+    # Relative import without module (branch 220->211)
+    import ast
+
+    from app.core.tools.custom import validate_safe_python_ast
+
+    relative_ast = ast.parse("from . import helper")
+    validate_safe_python_ast(relative_ast)
+
     # Block dangerous imports
     with pytest.raises(ValueError, match="Импорт модуля 'os' запрещён"):
         validate_code_syntax("python", "import os\nresult = df")
@@ -152,6 +166,10 @@ def test_argument_def_validations():
         ValueError, match="Дефолтное значение для 'list\\[column\\]' должно быть списком"
     ):
         ArgumentDef(name="val", type="list[column]", default="col1")
+
+    # Valid list[column] default (branch 148->154)
+    arg_list = ArgumentDef(name="cols", type="list[column]", default=["col_a", "col_b"])
+    assert arg_list.default == ["col_a", "col_b"]
 
 
 def test_make_custom_args_model():
@@ -279,6 +297,7 @@ def test_custom_tool_sql_execution():
 
 def test_custom_tool_python_blocked_without_sandbox(monkeypatch):
     monkeypatch.setattr(settings, "allow_unsafe_python_fallback", False)
+    monkeypatch.setattr("app.core.sandbox.wasm_runtime.WASMSandbox.available", lambda self: False)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE metrics (val INT)")
 
@@ -295,6 +314,7 @@ def test_custom_tool_python_blocked_without_sandbox(monkeypatch):
 
 def test_custom_tool_python_execution_fallback(monkeypatch):
     monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
+    monkeypatch.setattr("app.core.sandbox.wasm_runtime.WASMSandbox.available", lambda self: False)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE metrics (val INT)")
     db.execute("INSERT INTO metrics VALUES (10), (20), (30)")
@@ -319,6 +339,7 @@ result = df
 
 def test_custom_tool_python_scalar_result(monkeypatch):
     monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
+    monkeypatch.setattr("app.core.sandbox.wasm_runtime.WASMSandbox.available", lambda self: False)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
     db.execute("INSERT INTO test_data VALUES (1), (2), (3)")
@@ -338,6 +359,7 @@ def test_custom_tool_python_scalar_result(monkeypatch):
 
 def test_custom_tool_python_empty_result_error(monkeypatch):
     monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
+    monkeypatch.setattr("app.core.sandbox.wasm_runtime.WASMSandbox.available", lambda self: False)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
 
@@ -426,6 +448,7 @@ def test_format_sql_template_list_column_single_str():
 
 def test_custom_tool_python_list_and_empty_results(monkeypatch):
     monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
+    monkeypatch.setattr("app.core.sandbox.wasm_runtime.WASMSandbox.available", lambda self: False)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
     db.execute("INSERT INTO test_data VALUES (1)")

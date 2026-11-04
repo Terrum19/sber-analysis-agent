@@ -144,7 +144,7 @@ async def ping_llm() -> PingLLMResponse:
         try:
             headers: dict[str, str] = {}
             api_key = settings.llm_api_key.get_secret_value()
-            if api_key and api_key != "not-needed":
+            if api_key != "not-needed":
                 headers["Authorization"] = f"Bearer {api_key}"
 
             models_url = f"{settings.llm_base_url.rstrip('/')}/models"

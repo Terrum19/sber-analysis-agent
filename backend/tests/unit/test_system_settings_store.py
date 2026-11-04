@@ -17,6 +17,10 @@ def temp_system_store():
         db_path = str(Path(tmpdir) / "test_settings.sqlite")
         store = SystemSettingsStore(sqlite_path=db_path)
         yield store
+        store.reset_all_builtin_tools()
+        from app.config import settings
+
+        settings.agent_max_steps = 12
 
 
 def test_system_settings_get_set(temp_system_store: SystemSettingsStore):
@@ -227,3 +231,20 @@ def test_system_settings_memory_store_rollback():
     with pytest.raises(RuntimeError, match="simulated failure"), mem_store._connect() as conn:
         conn.execute("CREATE TABLE dummy (id INT)")
         raise RuntimeError("simulated failure")
+
+
+def test_system_settings_branches_coverage(temp_system_store: SystemSettingsStore):
+    from unittest.mock import patch
+
+    # 1. disabled_builtin_tools JSON is valid JSON but not a list (branch 115->119)
+    temp_system_store.set("disabled_builtin_tools", '{"not": "a_list"}')
+    assert temp_system_store.get_disabled_builtin_tools() == set()
+
+    # 2. set_llm_settings without num_ctx (branch 205->213)
+    res = temp_system_store.set_llm_settings(model="llama3-branch-test")
+    assert res["model"] == "llama3-branch-test"
+
+    # 3. reset_all_builtin_tools when get_tool returns None (branch 222->220)
+    with patch.object(tool_registry, "get_tool", return_value=None):
+        re_enabled = temp_system_store.reset_all_builtin_tools()
+        assert isinstance(re_enabled, list)

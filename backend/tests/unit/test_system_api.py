@@ -336,3 +336,54 @@ def test_test_sandbox_fallback_exception(test_system_client):
         data = resp.json()
         assert data["status"] == "error"
         assert "Pandas fatal error" in data["error"]
+
+
+def test_patch_runtime_config_only_max_steps(test_system_client):
+    """Update only max_steps without any LLM settings to hit branch 287->300."""
+    client, store, _ = test_system_client
+    resp = client.patch("/api/system/runtime-config", json={"max_steps": 15})
+    assert resp.status_code == 200
+    assert resp.json()["max_steps"] == 15
+    assert store.get_agent_max_steps() == 15
+
+
+@pytest.mark.asyncio
+async def test_ping_llm_models_fallback_with_and_without_api_key(monkeypatch):
+    """When /api/version returns != 200, test fallback with api_key and with not-needed."""
+    from pydantic import SecretStr
+
+    from app.api.routes.system import ping_llm
+    from app.config import settings
+
+    class FakeResp:
+        def __init__(self, code):
+            self.status_code = code
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url, headers=None):
+            if "/api/version" in url:
+                return FakeResp(404)
+            if "/models" in url:
+                return FakeResp(200)
+            return FakeResp(500)
+
+    monkeypatch.setattr("httpx.AsyncClient", FakeClient)
+
+    # 1. With custom api_key (line 148 executed)
+    monkeypatch.setattr(settings, "llm_api_key", SecretStr("secret-token-xyz"))
+    res1 = await ping_llm()
+    assert res1.status == "ok"
+
+    # 2. Without api_key (api_key == 'not-needed', line 147->150 taken)
+    monkeypatch.setattr(settings, "llm_api_key", SecretStr("not-needed"))
+    res2 = await ping_llm()
+    assert res2.status == "ok"

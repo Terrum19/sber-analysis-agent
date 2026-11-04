@@ -434,6 +434,11 @@ def test_patch_tool_edge_cases(test_app_client, monkeypatch):
     resp_err = client.patch("/api/tools/edge_case_tool", json={"description": "Fails"})
     assert resp_err.status_code == 500
 
+    # 3. Patch builtin tool with empty body (req.enabled is None, hits line 316->318)
+    resp_builtin_noop = client.patch("/api/tools/aggregate", json={})
+    assert resp_builtin_noop.status_code == 200
+    assert resp_builtin_noop.json()["name"] == "aggregate"
+
 
 def test_test_tool_cleans_up_temporary_tables(test_app_client):
     client, _, db = test_app_client
