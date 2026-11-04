@@ -387,3 +387,19 @@ async def test_ping_llm_models_fallback_with_and_without_api_key(monkeypatch):
     monkeypatch.setattr(settings, "llm_api_key", SecretStr("not-needed"))
     res2 = await ping_llm()
     assert res2.status == "ok"
+
+
+def test_ping_llm_auth_error_is_not_ok(test_system_client):
+    client, _, _ = test_system_client
+
+    async def side_effect(url, **kwargs):
+        if "version" in url:
+            raise ConnectionError("Ollama down")
+        mock = AsyncMock()
+        mock.status_code = 401
+        return mock
+
+    with patch("httpx.AsyncClient.get", side_effect=side_effect):
+        data = client.post("/api/system/ping-llm").json()
+        assert data["status"] == "unreachable"
+        assert "HTTP 401" in data["error"]

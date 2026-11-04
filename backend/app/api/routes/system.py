@@ -76,13 +76,13 @@ async def get_system_status(
     with db.lock:
         active_tables_rows = db.query(
             "SELECT count(*) as cnt FROM information_schema.tables "
-            "WHERE table_schema = 'main' AND table_name NOT LIKE 'temp_%' AND table_name NOT LIKE '_temp_%'"
+            "WHERE table_schema = 'main' AND NOT starts_with(table_name, 'temp_') AND NOT starts_with(table_name, '_temp_')"
         )
         active_tables_count = active_tables_rows[0]["cnt"] if active_tables_rows else 0
 
         temp_tables_rows = db.query(
             "SELECT count(*) as cnt FROM information_schema.tables "
-            "WHERE table_name LIKE 'temp_%' OR table_name LIKE '_temp_%'"
+            "WHERE table_schema = 'main' AND (starts_with(table_name, 'temp_') OR starts_with(table_name, '_temp_'))"
         )
         temp_tables_count = temp_tables_rows[0]["cnt"] if temp_tables_rows else 0
 
@@ -150,7 +150,7 @@ async def ping_llm() -> PingLLMResponse:
             models_url = f"{settings.llm_base_url.rstrip('/')}/models"
             resp = await client.get(models_url, headers=headers)
             latency = int((time.perf_counter() - start) * 1000)
-            if resp.status_code < 500:
+            if 200 <= resp.status_code < 300:
                 return PingLLMResponse(
                     status="ok",
                     latency_ms=max(1, latency),
@@ -241,7 +241,7 @@ async def clean_temp_tables(
     with db.lock:
         rows = db.query(
             "SELECT table_name FROM information_schema.tables "
-            "WHERE table_name LIKE 'temp_%' OR table_name LIKE '_temp_%'"
+            "WHERE table_schema = 'main' AND (starts_with(table_name, 'temp_') OR starts_with(table_name, '_temp_'))"
         )
         dropped_count = 0
         for r in rows:

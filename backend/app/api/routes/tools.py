@@ -166,12 +166,12 @@ async def create_tool(
         test_args = req.test_arguments or {}
         try:
             parsed = custom_tool.parse_args(arguments=test_args)
-            test_tbl = custom_tool.execute(db, req.test_table, parsed)
-            try:
-                with db.lock:
+            with db.lock:
+                test_tbl = custom_tool.execute(db, req.test_table, parsed)
+                try:
                     db.execute(f'DROP TABLE IF EXISTS "{test_tbl}"')
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc)
         except Exception as exc:
             logger.warning("Тестовый прогон инструмента %s провалился: %s", req.name, exc)
             raise HTTPException(
@@ -262,9 +262,12 @@ async def test_tool(
     result_table = None
     try:
         parsed = temp_tool.parse_args(arguments=req.test_arguments)
-        result_table = temp_tool.execute(db, req.table_name, parsed)
-        preview_rows = db.query(f"SELECT * FROM {identifier(result_table)} LIMIT 10")
-        total_count = db.query(f"SELECT count(*) AS cnt FROM {identifier(result_table)}")[0]["cnt"]
+        # Весь прогон под одной блокировкой: общий DuckDB-коннект не должен
+        # перемежаться с запросами агента или clean-temp-tables (RLock реентерабелен).
+        with db.lock:
+            result_table = temp_tool.execute(db, req.table_name, parsed)
+            preview_rows = db.query(f"SELECT * FROM {identifier(result_table)} LIMIT 10")
+            total_count = db.query(f"SELECT count(*) AS cnt FROM {identifier(result_table)}")[0]["cnt"]
         columns = list(preview_rows[0].keys()) if preview_rows else []
 
         return ToolTestResponse(
