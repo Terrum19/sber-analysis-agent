@@ -95,8 +95,11 @@ def test_colors_and_opacity_paint_categories_or_series() -> None:
     assert opacity["condition"][0]["value"] == 0.2
     series = build_vega_spec("bar", data=ROWS, x="region", y="revenue", color="year")
     painted = edit_spec(series, TileEdit(colors={"2021": "#00ff00"}))
+    # Серии красятся шкалой — легенда совпадает с линиями
     assert painted["encoding"]["color"]["field"] == "year"
-    assert painted["encoding"]["color"]["condition"][0]["test"] == "'' + datum['year'] === '2021'"
+    assert painted["encoding"]["color"]["scale"]["domain"] == [2020, 2021, 2022]
+    assert painted["encoding"]["color"]["scale"]["range"][1] == "#00ff00"
+    assert "condition" not in painted["encoding"]["color"]
 
 
 def test_bad_colors_are_rejected() -> None:

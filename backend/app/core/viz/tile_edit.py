@@ -16,6 +16,19 @@ from app.core.viz.vega_spec_builder import field_ref
 
 RANK_FIELD = "__edit_rank"
 TOTAL_FIELD = "__edit_total"
+# Палитра Vega по умолчанию (tableau10) — для неокрашенных серий
+DEFAULT_PALETTE = (
+    "#4c78a8",
+    "#f58518",
+    "#e45756",
+    "#72b7b2",
+    "#54a24b",
+    "#eeca3b",
+    "#b279a2",
+    "#ff9da6",
+    "#9d755d",
+    "#bab0ac",
+)
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 NUMBER_FORMATS = ("", ",.0f", ",.2f", ".1%", ".2~s")
 
@@ -107,14 +120,36 @@ def _conditions(column: str, values: dict[str, Any]) -> list[dict]:
     ]
 
 
+def _series_domain(spec: dict, column: str) -> list[Any]:
+    """Значения серии в порядке шкалы Vega-Lite по умолчанию (по возрастанию)."""
+    data = spec.get("data")
+    rows = data.get("values") if isinstance(data, dict) else None
+    key = column.replace("\\", "")
+    values = {repr(row.get(key)): row.get(key) for row in rows or [] if isinstance(row, dict)}
+    return sorted(values.values(), key=lambda value: (value is None, str(type(value)), value))
+
+
 def _paint(spec: dict, edit: TileEdit) -> None:
     """Цвета и прозрачность конкретных столбцов — условиями поверх палитры темы."""
     encoding = spec["encoding"]
     target = color_target(spec)
     if target and edit.colors:
         color = encoding.get("color")
-        base = color if isinstance(color, dict) and color.get("field") else {}
-        encoding["color"] = {**base, "condition": _conditions(target, edit.colors)}
+        if isinstance(color, dict) and color.get("field"):
+            # Серии — через шкалу: так легенда в тех же цветах, что и линии/столбцы.
+            # Неокрашенные серии — палитра по умолчанию (фронт подменяет её палитрой темы).
+            domain = _series_domain(spec, target)
+            if edit.filter_field == target.replace("\\", "") and edit.filter_values:
+                # Отфильтрованных серий нет на графике — нет и в легенде
+                kept = {repr(value) for value in edit.filter_values}
+                domain = [value for value in domain if repr(value) in kept]
+            range_ = [
+                edit.colors.get(str(value), DEFAULT_PALETTE[index % len(DEFAULT_PALETTE)])
+                for index, value in enumerate(domain)
+            ]
+            encoding["color"] = {**color, "scale": {"domain": domain, "range": range_}}
+        else:
+            encoding["color"] = {"condition": _conditions(target, edit.colors)}
     if edit.opacity is not None or (target and edit.opacities):
         opacity: dict[str, Any] = {}
         if target and edit.opacities:

@@ -101,6 +101,25 @@ export function themeVegaSpec(spec: VegaSpec, colors: ChartColors): VegaSpec {
     }
   }
 
+  // Серии, окрашенные правкой (F-21): шкала с явными цветами — неокрашенным
+  // сериям вместо палитры по умолчанию ставим палитру темы, легенда та же
+  const painted = (spec.usermeta?.edit?.colors ?? null) as Record<string, string> | null;
+  const scale = encoding.color?.scale;
+  if (painted && Array.isArray(scale?.domain) && Array.isArray(scale?.range)) {
+    next.encoding = {
+      ...(next.encoding ?? encoding),
+      color: {
+        ...encoding.color,
+        scale: {
+          ...scale,
+          range: scale.domain.map(
+            (value: unknown, i: number) => painted[String(value)] ?? colors.series[i % colors.series.length],
+          ),
+        },
+      },
+    };
+  }
+
   const font = "system-ui, -apple-system, sans-serif";
   next.background = "transparent";
   next.config = {
