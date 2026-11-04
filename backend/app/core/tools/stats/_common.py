@@ -121,10 +121,20 @@ def two_samples(
 ) -> tuple[list[float], list[float]]:
     """Две выборки: samples — две числовые колонки [value_a, value_b];
     groups — [value_column, group_column] ровно с двумя группами."""
+    (_, first_values), (_, second_values) = named_samples(db, table, first, second, mode)
+    return first_values, second_values
+
+
+def named_samples(
+    db, table: str, first: str, second: str, mode: str = "auto"
+) -> tuple[tuple[str, list[float]], tuple[str, list[float]]]:
+    """Как two_samples, но с подписями выборок: имена колонок или значения групп.
+
+    Подпись нужна выводу: «группа a» в результате теста ничего не говорит."""
     if mode == "auto":
         mode = detect_mode(db, table, second)
     if mode == "samples":
-        return values(db, table, first), values(db, table, second)
+        return (first, values(db, table, first)), (second, values(db, table, second))
     rows = db.query(
         f"SELECT {identifier(first)} AS value, {identifier(second)} AS group_name "
         f"FROM {identifier(table)} "
@@ -139,5 +149,5 @@ def two_samples(
             f"Group comparison requires exactly two groups, got {len(groups)}; "
             "use anova_one_way for more"
         )
-    first_group, second_group = groups.values()
-    return first_group, second_group
+    (first_name, first_group), (second_name, second_group) = groups.items()
+    return (str(first_name), first_group), (str(second_name), second_group)
