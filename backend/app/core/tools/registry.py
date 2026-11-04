@@ -49,6 +49,7 @@ from app.core.tools.stats.ks_test import KSTestTool
 from app.core.tools.stats.linear_regression import LinearRegressionTool
 from app.core.tools.stats.mann_whitney_u import MannWhitneyUTool
 from app.core.tools.stats.pearson_corr import PearsonCorrelationTool
+from app.core.tools.stats.power_analysis import PowerAnalysisTool
 from app.core.tools.stats.search_categorical_values import SearchCategoricalValuesTool
 from app.core.tools.stats.shapiro_wilk import ShapiroWilkTool
 from app.core.tools.stats.spearman_corr import SpearmanCorrelationTool
@@ -136,6 +137,7 @@ for _tool in (
     IndependentTTestTool(),
     PairedTTestTool(),
     MannWhitneyUTool(),
+    PowerAnalysisTool(),
     DescribeStatsTool(),
     BootstrapCITool(),
     BootstrapCorrelationTool(),
