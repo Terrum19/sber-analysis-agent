@@ -753,6 +753,41 @@ export async function rebuildTileSpec(
   return await res.json();
 }
 
+/** Правка готового графика (F-21): пустое поле — как построил агент. */
+export interface TileEdit {
+  x?: string;
+  y?: string;
+  color?: string;
+  sort_by?: "value" | "label";
+  sort_order?: "ascending" | "descending";
+  top_n?: number;
+  filter_field?: string;
+  filter_values?: unknown[];
+  date_range?: { field: string; start?: string; end?: string };
+  aggregate?: "sum" | "mean" | "min" | "max";
+  title?: string;
+  x_title?: string;
+  y_title?: string;
+  number_format?: string;
+}
+
+/**
+ * Спека плитки с правкой (или без неё при reset) по её же строкам: бэкенд
+ * пересобирает её построителем без SQL и LLM, правка живёт в usermeta.edit.
+ */
+export async function editTileSpec(
+  spec: Record<string, unknown>,
+  change: { edit?: TileEdit; reset?: boolean },
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/dashboards/tile-spec`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spec, ...change }),
+  });
+  if (!res.ok) throw await parseApiError(res);
+  return await res.json();
+}
+
 /** Выгрузка артефактов (Excel / PDF). */
 export interface ExportPayload {
   session_id: string;

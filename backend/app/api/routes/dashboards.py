@@ -24,7 +24,7 @@ from app.api.schemas.dashboard import (
 )
 from app.config import settings
 from app.core.dashboards.models import Dashboard, DashboardTile
-from app.core.dashboards.recalculate import recalculate, respec
+from app.core.dashboards.recalculate import edit_spec, recalculate, respec
 from app.core.dashboards.store import DashboardStore
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.export.excel import ExcelExporter
@@ -106,8 +106,15 @@ def delete_dashboard(dashboard_id: str) -> Response:
 
 @router.post("/tile-spec")
 def tile_spec(payload: TileSpecRequest) -> dict:
-    """Спека плитки в другом виде по её же данным: без SQL и LLM, дашборд не нужен."""
-    return respec(payload.spec, payload.chart_type)
+    """Спека плитки в другом виде или с правкой по её же данным: без SQL и LLM."""
+    spec = payload.spec
+    if payload.reset:
+        spec = edit_spec(spec, None)
+    elif payload.edit is not None:
+        spec = edit_spec(spec, payload.edit)
+    if payload.chart_type is not None:
+        spec = respec(spec, payload.chart_type)
+    return spec
 
 
 @router.post("/{dashboard_id}/recalculate", response_model=DashboardOut)
