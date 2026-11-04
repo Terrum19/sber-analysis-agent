@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import ast
 import re
-import shutil
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
@@ -17,9 +16,7 @@ from app.core.sandbox.codegen_runner import sql_literal
 from app.core.sandbox.wasm_runtime import INPUT_FILE, RESULT_FILE, WASMSandbox
 from app.core.tools.base import (
     BaseTool,
-    Expr,
     Ident,
-    TableRef,
     ToolArgs,
     identifier,
     literal,
@@ -77,13 +74,17 @@ def validate_tool_name(name: str) -> None:
             "цифры и знаки подчёркивания, длиной от 2 до 64 символов."
         )
     if name in BUILTIN_TOOL_NAMES:
-        raise ValueError(f"Инструмент с именем '{name}' уже встроен в платформу и не может быть перезаписан.")
+        raise ValueError(
+            f"Инструмент с именем '{name}' уже встроен в платформу и не может быть перезаписан."
+        )
 
 
 def validate_risk_confirmed(risk_confirmed: bool) -> None:
     """Проверить подтверждение рисков пользователем."""
     if not risk_confirmed:
-        raise ValueError("Необходимо подтвердить понимание рисков использования пользовательского инструмента.")
+        raise ValueError(
+            "Необходимо подтвердить понимание рисков использования пользовательского инструмента."
+        )
 
 
 def validate_code_syntax(
@@ -99,15 +100,21 @@ def validate_code_syntax(
         try:
             ast.parse(code)
         except SyntaxError as exc:
-            raise ValueError(f"Синтаксическая ошибка в коде Python: {exc.msg} (строка {exc.lineno})") from exc
+            raise ValueError(
+                f"Синтаксическая ошибка в коде Python: {exc.msg} (строка {exc.lineno})"
+            ) from exc
 
     elif implementation_type == "sql":
         # Проверяем наличие плейсхолдера таблицы
         text = code.strip()
-        if "{input_table}" not in text and "$input_table" not in text:
-            # Предупреждаем или требуем {input_table}
-            if "FROM" not in text.upper():
-                raise ValueError("SQL-шаблон должен содержать плейсхолдер {input_table} для входной таблицы.")
+        if (
+            "{input_table}" not in text
+            and "$input_table" not in text
+            and "FROM" not in text.upper()
+        ):
+            raise ValueError(
+                "SQL-шаблон должен содержать плейсхолдер {input_table} для входной таблицы."
+            )
 
 
 def format_sql_template(
@@ -201,7 +208,7 @@ class CustomTool(BaseTool):
         # Формируем код с инъекцией переменных аргументов
         injected_vars = []
         for key, val in args_dict.items():
-            injected_vars.append(f"{key} = {repr(val)}")
+            injected_vars.append(f"{key} = {val!r}")
         preamble = "\n".join(injected_vars)
         if preamble:
             full_code = f"{preamble}\n\n{self.code}"
@@ -232,12 +239,12 @@ class CustomTool(BaseTool):
                 )
         else:
             # Fallback для окружений без установленного Node/Pyodide (например, локальная разработка/тесты)
-            import pandas as pd  # noqa: F401
+            import pandas as pd
 
             records = db.query(f"SELECT * FROM {identifier(input_table)}")
             df = pd.DataFrame(records)
             local_scope = {"df": df, "pd": pd, **args_dict}
-            exec(full_code, {"__builtins__": __builtins__}, local_scope)
+            exec(full_code, {"__builtins__": __builtins__}, local_scope)  # noqa: S102
             result = local_scope.get("result")
             if result is None:
                 raise ValueError("Python-код должен присвоить результат переменной 'result'")

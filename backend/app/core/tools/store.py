@@ -164,10 +164,14 @@ class CustomToolStore:
                 if key == "arguments":
                     set_clauses.append("arguments_json = ?")
                     arg_defs = [
-                        ArgumentDef.model_validate(item) if not isinstance(item, ArgumentDef) else item
+                        ArgumentDef.model_validate(item)
+                        if not isinstance(item, ArgumentDef)
+                        else item
                         for item in val
                     ]
-                    values.append(json.dumps([a.model_dump() for a in arg_defs], ensure_ascii=False))
+                    values.append(
+                        json.dumps([a.model_dump() for a in arg_defs], ensure_ascii=False)
+                    )
                 elif key == "enabled":
                     set_clauses.append("enabled = ?")
                     values.append(1 if val else 0)

@@ -2,6 +2,7 @@
 
 import tempfile
 from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -9,7 +10,6 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_db
 from app.api.routes import tools
 from app.core.data.duckdb_manager import DuckDBManager
-from app.core.tools.custom import ArgumentDef, CustomTool
 from app.core.tools.registry import tool_registry
 from app.core.tools.store import CustomToolRecord, CustomToolStore
 
@@ -69,7 +69,7 @@ def test_list_tools(test_app_client):
 
 
 def test_create_custom_tool_success_sql(test_app_client):
-    client, store, db = test_app_client
+    client, _store, _db = test_app_client
 
     payload = {
         "name": "calc_margin_rate",
@@ -98,14 +98,20 @@ def test_create_custom_tool_success_sql(test_app_client):
 
 
 def test_create_custom_tool_success_python(test_app_client):
-    client, store, db = test_app_client
+    client, _store, _db = test_app_client
 
     payload = {
         "name": "calc_python_discount",
         "description": "Calculate discount via Python",
         "kind": "transform",
         "arguments": [
-            {"name": "rate", "type": "float", "description": "Discount rate", "required": False, "default": 0.1}
+            {
+                "name": "rate",
+                "type": "float",
+                "description": "Discount rate",
+                "required": False,
+                "default": 0.1,
+            }
         ],
         "return_type": "table",
         "implementation_type": "python",
@@ -423,4 +429,3 @@ def test_patch_tool_edge_cases(test_app_client, monkeypatch):
     monkeypatch.setattr(store, "update", lambda *args, **kwargs: None)
     resp_err = client.patch("/api/tools/edge_case_tool", json={"description": "Fails"})
     assert resp_err.status_code == 500
-

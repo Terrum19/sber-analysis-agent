@@ -117,7 +117,7 @@ export default function AdvancedSettingsModal({
             onClick={() => setActiveTab("tools")}
             className={`py-3 font-medium border-b-2 transition ${
               activeTab === "tools"
-                ? "border-accent text-accent"
+                ? "border-graphite-100 text-graphite-100 font-semibold"
                 : "border-transparent text-graphite-400 hover:text-graphite-200"
             }`}
           >
@@ -128,7 +128,7 @@ export default function AdvancedSettingsModal({
             onClick={() => setActiveTab("system")}
             className={`py-3 font-medium border-b-2 transition ${
               activeTab === "system"
-                ? "border-accent text-accent"
+                ? "border-graphite-100 text-graphite-100 font-semibold"
                 : "border-transparent text-graphite-400 hover:text-graphite-200"
             }`}
           >
@@ -142,11 +142,11 @@ export default function AdvancedSettingsModal({
             <div className="space-y-4">
               {/* Панель действий: фильтры, поиск, кнопка добавления */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 rounded-lg border border-graphite-800 bg-graphite-950 p-1 text-xs">
+                <div className="h-11 flex items-center gap-1.5 rounded-lg border border-graphite-800 bg-graphite-950 p-1 text-xs">
                   <button
                     type="button"
                     onClick={() => setFilter("all")}
-                    className={`rounded-md px-2.5 py-1 transition ${
+                    className={`h-full rounded-md px-2.5 flex flex-col justify-center items-center leading-tight transition ${
                       filter === "all" ? "bg-graphite-800 text-graphite-100 font-medium" : "text-graphite-400"
                     }`}
                   >
@@ -155,7 +155,7 @@ export default function AdvancedSettingsModal({
                   <button
                     type="button"
                     onClick={() => setFilter("custom")}
-                    className={`rounded-md px-2.5 py-1 transition ${
+                    className={`h-full rounded-md px-2.5 flex flex-col justify-center items-center leading-tight transition ${
                       filter === "custom" ? "bg-graphite-800 text-graphite-100 font-medium" : "text-graphite-400"
                     }`}
                   >
@@ -164,7 +164,7 @@ export default function AdvancedSettingsModal({
                   <button
                     type="button"
                     onClick={() => setFilter("builtin")}
-                    className={`rounded-md px-2.5 py-1 transition ${
+                    className={`h-full rounded-md px-2.5 flex flex-col justify-center items-center leading-tight transition ${
                       filter === "builtin" ? "bg-graphite-800 text-graphite-100 font-medium" : "text-graphite-400"
                     }`}
                   >
@@ -173,7 +173,7 @@ export default function AdvancedSettingsModal({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div className="relative">
+                  <div className="relative h-11">
                     <Icon
                       name="search"
                       size={14}
@@ -184,17 +184,17 @@ export default function AdvancedSettingsModal({
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder={t("tools.searchPlaceholder")}
-                      className="w-48 sm:w-64 rounded-lg border border-graphite-800 bg-graphite-950 pl-8 pr-3 py-1.5 text-xs text-graphite-100 placeholder-graphite-500 outline-none focus:border-accent"
+                      className="h-11 w-48 sm:w-64 rounded-lg border border-graphite-800 bg-graphite-950 pl-8 pr-3 text-xs text-graphite-100 placeholder-graphite-500 outline-none focus:border-graphite-500"
                     />
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setCreateModalOpen(true)}
-                    className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-graphite-950 hover:bg-accent/90 transition"
+                    className="h-11 flex items-center gap-1.5 rounded-lg bg-graphite-100 px-3.5 text-xs font-semibold text-graphite-950 hover:bg-graphite-50 shadow-sm transition active:scale-[0.98]"
                   >
-                    <Icon name="plus" size={14} />
-                    <span>{t("tools.addCustomTool")}</span>
+                    <Icon name="plus" size={14} className="shrink-0" />
+                    <span className="leading-tight">{t("tools.addCustomTool")}</span>
                   </button>
                 </div>
               </div>
@@ -231,7 +231,7 @@ export default function AdvancedSettingsModal({
                             </span>
 
                             {tool.is_custom ? (
-                              <span className="rounded-md bg-accent/20 border border-accent/40 px-2 py-0.5 text-[10.5px] font-medium text-accent">
+                              <span className="rounded-md bg-kpi/15 border border-kpi/40 px-2 py-0.5 text-[10.5px] font-medium text-kpi">
                                 {t("tools.badgeCustom")}
                               </span>
                             ) : (

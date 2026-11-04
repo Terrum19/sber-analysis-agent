@@ -1,8 +1,9 @@
 """Integration tests for Custom Tools in planning, execution, and events."""
 
 import pytest
+
 from app.core.agent.orchestrator import _plan_event, _step_event
-from app.core.agent.planner import StepPlanner, validate_plan
+from app.core.agent.planner import validate_plan
 from app.core.agent.step_executor import StepExecutor
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.tools.custom import ArgumentDef, CustomTool

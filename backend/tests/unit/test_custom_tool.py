@@ -1,11 +1,10 @@
 """Unit tests for CustomTool and its validation logic."""
 
-import ast
 import tempfile
+
 import pytest
 
 from app.core.data.duckdb_manager import DuckDBManager
-from app.core.sandbox.wasm_runtime import WASMSandbox
 from app.core.tools.custom import (
     ArgumentDef,
     CustomTool,
@@ -70,9 +69,13 @@ def test_make_custom_args_model():
     args_def = [
         ArgumentDef(name="col_a", type="column", description="First col", required=True),
         ArgumentDef(name="cols", type="list[column]", description="Cols list", required=True),
-        ArgumentDef(name="threshold", type="float", description="Threshold", required=False, default=0.5),
+        ArgumentDef(
+            name="threshold", type="float", description="Threshold", required=False, default=0.5
+        ),
         ArgumentDef(name="limit", type="int", description="Limit", required=False, default=10),
-        ArgumentDef(name="active", type="bool", description="Active flag", required=False, default=True),
+        ArgumentDef(
+            name="active", type="bool", description="Active flag", required=False, default=True
+        ),
         ArgumentDef(name="label", type="str", description="Label", required=False, default="test"),
     ]
     Model = make_custom_args_model("test_tool", args_def)
@@ -215,6 +218,7 @@ def test_custom_tool_python_with_sandbox(monkeypatch):
         def workspace(self):
             with tempfile.TemporaryDirectory() as tmpdir:
                 from pathlib import Path
+
                 p = Path(tmpdir)
                 # Create result.csv
                 (p / "result.csv").write_text("x,res\n5,25\n")
@@ -265,7 +269,9 @@ def test_custom_tool_unknown_implementation():
 
 def test_format_sql_template_list_column_single_str():
     args_def = [ArgumentDef(name="cols", type="list[column]")]
-    res = format_sql_template("SELECT {cols} FROM {input_table}", "tab", {"cols": "single_col"}, args_def)
+    res = format_sql_template(
+        "SELECT {cols} FROM {input_table}", "tab", {"cols": "single_col"}, args_def
+    )
     assert '"single_col"' in res
 
 
@@ -297,4 +303,3 @@ def test_custom_tool_python_list_and_empty_results():
     rows = db.query(f"SELECT * FROM {res_empty}")
     assert len(rows) == 1
     assert rows[0]["result"] == "empty"
-

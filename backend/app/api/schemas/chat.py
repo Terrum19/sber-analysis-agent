@@ -138,7 +138,7 @@ class PlanStepOut(BaseModel):
     purpose: str = ""
     input: str
     arguments: dict[str, Any] = Field(default_factory=dict)
-    is_custom: bool = False
+    is_custom: bool | None = None
 
 
 class ResultColumn(BaseModel):

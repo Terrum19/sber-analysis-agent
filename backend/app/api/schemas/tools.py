@@ -6,8 +6,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.tools.custom import ArgumentDef
-
 
 class ArgumentDefSchema(BaseModel):
     name: str

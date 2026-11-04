@@ -285,7 +285,7 @@ def _plan_event(steps: list[ResearchStep]) -> dict:
                 purpose=step.purpose,
                 input=step.input,
                 arguments=step.arguments,
-                is_custom=_is_tool_custom(step.tool),
+                is_custom=True if _is_tool_custom(step.tool) else None,
             )
             for step in steps
         ],

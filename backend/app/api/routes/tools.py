@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -38,7 +38,9 @@ def _get_store() -> CustomToolStore:
 
 
 @router.get("", response_model=list[ToolItemOut])
-async def list_tools(store: CustomToolStore = Depends(_get_store)) -> list[ToolItemOut]:
+async def list_tools(
+    store: Annotated[CustomToolStore, Depends(_get_store)],
+) -> list[ToolItemOut]:
     """Получить список всех инструментов: встроенных и пользовательских."""
     custom_records = {rec.name: rec for rec in store.list()}
     items: list[ToolItemOut] = []
@@ -101,8 +103,8 @@ async def list_tools(store: CustomToolStore = Depends(_get_store)) -> list[ToolI
 @router.post("", response_model=ToolItemOut, status_code=status.HTTP_201_CREATED)
 async def create_tool(
     req: CustomToolCreateRequest,
-    store: CustomToolStore = Depends(_get_store),
-    db: DuckDBManager = Depends(get_db),
+    store: Annotated[CustomToolStore, Depends(_get_store)],
+    db: Annotated[DuckDBManager, Depends(get_db)],
 ) -> ToolItemOut:
     """Создать и зарегистрировать новый пользовательский инструмент."""
     # 1. Валидация подтверждения рисков
@@ -212,7 +214,7 @@ async def create_tool(
 @router.post("/test", response_model=ToolTestResponse)
 async def test_tool(
     req: ToolTestRequest,
-    db: DuckDBManager = Depends(get_db),
+    db: Annotated[DuckDBManager, Depends(get_db)],
 ) -> ToolTestResponse:
     """Выполнить пробный запуск кода над выбранной таблицей без сохранения."""
     # 1. Валидация синтаксиса
@@ -262,7 +264,7 @@ async def test_tool(
             preview=preview_rows,
             total_rows=total_count,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.info("Пробный запуск тула завершился с ошибкой: %s", exc)
         return ToolTestResponse(success=False, error=str(exc))
 
@@ -271,7 +273,7 @@ async def test_tool(
 async def update_tool(
     name: str,
     req: CustomToolUpdateRequest,
-    store: CustomToolStore = Depends(_get_store),
+    store: Annotated[CustomToolStore, Depends(_get_store)],
 ) -> ToolItemOut:
     """Обновить параметры или включить/выключить инструмент."""
     if name in BUILTIN_TOOL_NAMES:
@@ -372,7 +374,7 @@ async def update_tool(
 @router.delete("/{name}", status_code=status.HTTP_200_OK)
 async def delete_tool(
     name: str,
-    store: CustomToolStore = Depends(_get_store),
+    store: Annotated[CustomToolStore, Depends(_get_store)],
 ) -> dict[str, str]:
     """Удалить пользовательский инструмент из базы и из реестра."""
     if name in BUILTIN_TOOL_NAMES:

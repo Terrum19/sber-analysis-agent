@@ -189,4 +189,3 @@ for _tool in (
 tool_registry.register_alias("funnel-drop-off", "funnel_drop_off")
 
 BUILTIN_TOOL_NAMES = frozenset(tool_registry._tools.keys())
-

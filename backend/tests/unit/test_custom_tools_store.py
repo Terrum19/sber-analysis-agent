@@ -1,11 +1,11 @@
 """Unit tests for CustomToolStore and persistence in SQLite."""
 
 import tempfile
-import sqlite3
 from pathlib import Path
+
 import pytest
 
-from app.core.tools.custom import ArgumentDef, CustomTool
+from app.core.tools.custom import ArgumentDef
 from app.core.tools.registry import tool_registry
 from app.core.tools.store import (
     CustomToolRecord,
