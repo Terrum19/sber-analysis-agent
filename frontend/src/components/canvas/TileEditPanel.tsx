@@ -108,6 +108,16 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
     }
     return Array.from(seen.values());
   }, [edit.filter_field, rows]);
+  // Границы дат в данных: стоят в полях по умолчанию, фильтр — только если их сдвинули
+  const dateField = edit.date_range?.field ?? temporal[0]?.field;
+  const dateBounds = useMemo(() => {
+    if (!dateField) return { start: "", end: "" };
+    const days = rows
+      .map((row) => String(row[dateField] ?? "").slice(0, 10))
+      .filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day))
+      .sort();
+    return { start: days[0] ?? "", end: days[days.length - 1] ?? "" };
+  }, [dateField, rows]);
   const chosen = new Set((edit.filter_values ?? []).map(String));
   const sortKey = edit.sort_by ? `${edit.sort_by}:${edit.sort_order ?? "descending"}` : "";
 
@@ -238,10 +248,16 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
                   type="date"
                   aria-label={t(bound === "start" ? "tileEdit.from" : "tileEdit.to")}
                   className={fieldClass}
-                  value={edit.date_range?.[bound] ?? ""}
+                  min={dateBounds.start || undefined}
+                  max={dateBounds.end || undefined}
+                  value={edit.date_range?.[bound] ?? dateBounds[bound]}
                   onChange={(e) => {
-                    const range = { field: edit.date_range?.field ?? temporal[0].field, ...edit.date_range };
-                    if (e.target.value) range[bound] = e.target.value;
+                    const range: { field: string; start?: string; end?: string } = {
+                      ...edit.date_range,
+                      field: dateField as string,
+                    };
+                    // Пусто или граница данных — по этой стороне не фильтруем
+                    if (e.target.value && e.target.value !== dateBounds[bound]) range[bound] = e.target.value;
                     else delete range[bound];
                     set("date_range", range.start || range.end ? range : "");
                   }}

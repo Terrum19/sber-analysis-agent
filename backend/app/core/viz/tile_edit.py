@@ -108,6 +108,9 @@ def apply_edit(spec: dict, edit: TileEdit) -> dict:
     if category is not None and value is not None and op:
         value_field = value.get("field")
         if edit.top_n:
+            # Топ-N по направлению сортировки значений: ↓ — самые большие, ↑ — самые малые.
+            # Сортировка по подписи только упорядочивает показ: берутся самые большие.
+            smallest = edit.sort_by == "value" and edit.sort_order == "ascending"
             total = {"op": op, "as": TOTAL_FIELD}
             if value_field:
                 total["field"] = value_field
@@ -115,7 +118,9 @@ def apply_edit(spec: dict, edit: TileEdit) -> dict:
                 {"joinaggregate": [total], "groupby": [category["field"]]},
                 {
                     "window": [{"op": "dense_rank", "as": RANK_FIELD}],
-                    "sort": [{"field": TOTAL_FIELD, "order": "descending"}],
+                    "sort": [
+                        {"field": TOTAL_FIELD, "order": "ascending" if smallest else "descending"}
+                    ],
                 },
                 {"filter": f"datum.{RANK_FIELD} <= {edit.top_n}"},
             ]

@@ -74,3 +74,14 @@ def test_unknown_columns_are_ignored() -> None:
     spec = edit_spec(bar(), TileEdit(x="nope", filter_field="nope", filter_values=[1]))
     assert spec["encoding"]["x"]["field"] == "region"
     assert "transform" not in spec
+
+
+def test_top_n_follows_value_sort_direction() -> None:
+    def rank_order(edit: TileEdit) -> str:
+        window = next(t for t in edit_spec(bar(), edit)["transform"] if "window" in t)
+        return window["sort"][0]["order"]
+
+    assert rank_order(TileEdit(top_n=3)) == "descending"
+    assert rank_order(TileEdit(top_n=3, sort_by="value", sort_order="descending")) == "descending"
+    assert rank_order(TileEdit(top_n=3, sort_by="value", sort_order="ascending")) == "ascending"
+    assert rank_order(TileEdit(top_n=3, sort_by="label", sort_order="ascending")) == "descending"
