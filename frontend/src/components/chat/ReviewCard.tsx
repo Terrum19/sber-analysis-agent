@@ -196,7 +196,10 @@ export default function ReviewCard({ review, sessionId }: { review: ReviewState;
         <div className="mt-1.5">
           <div className="flex items-center gap-2">
             <Spinner />
-            <span>{t(review.round > 1 ? "verify.reviewingAgain" : "verify.reviewing")}</span>
+            <span>
+              {t(review.round > 1 ? "verify.reviewingAgain" : "verify.reviewing")}
+              {review.preparing && <span className="text-graphite-500"> · {t("verify.preparingChart")}</span>}
+            </span>
             <span className="shrink-0 whitespace-nowrap tabular-nums text-graphite-500">{t("progress.seconds", { s: elapsed })}</span>
             <Tokens tokens={review.tokens} />
           </div>

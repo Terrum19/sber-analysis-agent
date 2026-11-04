@@ -578,6 +578,8 @@ export const RECOVERY_SKIP_STEP = JSON.stringify({ action: "skip_step" });
 export interface ReviewState {
   /** reviewing — работает критик; repairing — ответ исправляется; done / failed — конец. */
   status: "reviewing" | "repairing" | "done" | "failed";
+  /** Черновой ответ показан, критик ещё не начал: агент готовит график (F-19). */
+  preparing?: boolean;
   round: number;
   started_at: number;
   /** Начало текущего этапа: счётчик секунд этапа. */
@@ -597,9 +599,17 @@ export interface ReviewState {
   tokens?: ScopeTokens;
 }
 
-export function startReview(knownSteps: number[]): ReviewState {
+export function startReview(knownSteps: number[], preparing = false): ReviewState {
   const now = Date.now();
-  return { status: "reviewing", round: 1, started_at: now, stage_started_at: now, reviews: [], known_steps: knownSteps };
+  return {
+    status: "reviewing",
+    ...(preparing ? { preparing } : {}),
+    round: 1,
+    started_at: now,
+    stage_started_at: now,
+    reviews: [],
+    known_steps: knownSteps,
+  };
 }
 
 /** Применить к проверке событие progress этапа review, repair или исправления. */
@@ -607,7 +617,16 @@ export function applyReviewProgress(state: ReviewState, event: ProgressPayload):
   const now = Date.now();
   if (event.stage === "review") {
     if (event.status === "started") {
-      return { ...state, status: "reviewing", round: event.round ?? state.round, stage_started_at: now };
+      const round = event.round ?? state.round;
+      // Первый раунд после чернового ответа: счётчик идёт от черновика, а не от старта критика (F-19)
+      const continues = state.status === "reviewing" && state.reviews.length === 0 && round === state.round;
+      return {
+        ...state,
+        status: "reviewing",
+        preparing: false,
+        round,
+        stage_started_at: continues ? state.stage_started_at : now,
+      };
     }
     if (event.status === "failed") {
       return { ...state, status: "failed", error: event.error, finished_at: now };
