@@ -62,6 +62,19 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
   }, [tile.spec]);
   const [edit, setEdit] = useState<TileEdit>(() => ({ ...(usermeta.edit ?? {}) }));
   const [touched, setTouched] = useState(false);
+  // Пока тянут ползунок прозрачности, панель почти прозрачна: виден график под ней
+  const [dragging, setDragging] = useState(false);
+  const startDrag = () => setDragging(true);
+  useEffect(() => {
+    if (!dragging) return;
+    const stop = () => setDragging(false);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
+    return () => {
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+    };
+  }, [dragging]);
 
   // Правка применяется сразу по мере выбора; ввод текста — после короткой паузы
   const applyRef = useRef({ onApply, onReset });
@@ -180,7 +193,9 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
       style={{ top: pos.top, left: pos.left }}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] max-h-[80vh] overflow-y-auto rounded-xl border border-graphite-700 bg-graphite-900/80 backdrop-blur-md p-3 shadow-2xl text-graphite-100 space-y-2.5"
+      className={`fixed z-50 w-[320px] max-w-[calc(100vw-16px)] max-h-[80vh] overflow-y-auto rounded-xl border border-graphite-700 p-3 shadow-2xl text-graphite-100 space-y-2.5 transition-[opacity,background-color] duration-150 ${
+        dragging ? "bg-graphite-900/20 opacity-30" : "bg-graphite-900/80 backdrop-blur-md"
+      }`}
     >
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-graphite-400">
@@ -313,6 +328,8 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
           <Row label={t("tileEdit.opacityAll")}>
             <input
               type="range"
+              className="tile-range"
+              onPointerDown={startDrag}
               min={5}
               max={100}
               value={Math.round((edit.opacity ?? 1) * 100)}
@@ -336,6 +353,8 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
                   <span className="truncate" title={value}>{value || "—"}</span>
                   <input
                     type="range"
+                    className="tile-range"
+                    onPointerDown={startDrag}
                     min={5}
                     max={100}
                     title={t("tileEdit.opacity")}
