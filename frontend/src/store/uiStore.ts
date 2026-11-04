@@ -50,6 +50,8 @@ interface UiState {
   theme: Theme;
   locale: Locale;
   dbModalOpen: boolean;
+  /** Окно загрузки CSV: файлы и необязательный документ-описание. */
+  csvModalOpen: boolean;
   tableModalTarget: DatabaseFolder | null;
   canvasOpen: boolean;
   tabs: WorkspaceTab[];
@@ -65,6 +67,7 @@ interface UiState {
   setTheme: (theme: Theme) => void;
   setLocale: (locale: Locale) => void;
   setDbModalOpen: (open: boolean) => void;
+  setCsvModalOpen: (open: boolean) => void;
   setTableModalTarget: (target: DatabaseFolder | null) => void;
   setCanvasOpen: (open: boolean) => void;
   setSidebarWidth: (px: number) => void;
@@ -86,6 +89,7 @@ export const useUiStore = create<UiState>()(
       theme: "dark",
       locale: "ru",
       dbModalOpen: false,
+      csvModalOpen: false,
       tableModalTarget: null,
       canvasOpen: true,
       tabs: [{ kind: "welcome" }],
@@ -102,6 +106,7 @@ export const useUiStore = create<UiState>()(
       },
       setLocale: (locale) => set({ locale }),
       setDbModalOpen: (dbModalOpen) => set({ dbModalOpen }),
+      setCsvModalOpen: (csvModalOpen) => set({ csvModalOpen }),
       setTableModalTarget: (tableModalTarget) => set({ tableModalTarget }),
       setCanvasOpen: (canvasOpen) => set({ canvasOpen }),
       setSidebarWidth: (px) => set({ sidebarWidth: clamp(Math.round(px), SIDEBAR_WIDTH.min, SIDEBAR_WIDTH.max) }),
