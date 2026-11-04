@@ -43,6 +43,15 @@ def aggregate_alias(function: str, column: str | None) -> str:
     return f"{function.lower()}_{column}" if column else "n"
 
 
+# Имена выходных колонок агрегатов — в описании тулов: план пишется до выполнения,
+# и без правила модель угадывает «count» вместо «n» (A-26, +1 вызов fix_step).
+AGGREGATE_NAMES = (
+    "Имя колонки агрегата без alias: без колонки (число строк) — n, "
+    "иначе <функция>_<колонка> в нижнем регистре: sum_price, avg_points, count_distinct_user_id. "
+    'Следующие шаги ссылаются на эти имена (order_by="n", не "count")'
+)
+
+
 class SelectColumnsArgs(ToolArgs):
     columns: list[Ident] = Field(min_length=1)
 
@@ -279,7 +288,7 @@ class GroupByTool(BaseTool):
     description = (
         "Сгруппировать по одной или нескольким колонкам (by) и посчитать агрегат "
         "function(column); несколько агрегатов — через metrics=[{function, column, alias?}]. "
-        "Функции: COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX, MEDIAN, STDDEV"
+        "Функции: COUNT, COUNT_DISTINCT, SUM, AVG, MIN, MAX, MEDIAN, STDDEV. " + AGGREGATE_NAMES
     )
     Args = GroupByArgs
 
@@ -357,7 +366,7 @@ class TimeBucketTool(BaseTool):
     name = "time_bucket"
     description = (
         "Агрегировать по периодам (hour/day/week/month/quarter/year): function(metric_column) "
-        "в колонке period; без metric_column — число строк n. by — доп. разрезы"
+        "в колонке period. by — доп. разрезы. " + AGGREGATE_NAMES
     )
     Args = TimeBucketArgs
 
