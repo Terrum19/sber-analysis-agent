@@ -364,7 +364,7 @@ export default function DashboardPage({ params }: { params: { id: string } }) {
     }
   }
 
-  const { editState, openEdit, closeEdit, applyEdit, busy: editBusy } = useTileEdit({
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy: editBusy } = useTileEdit({
     dashboardId: params.id,
     tiles: config?.tiles ?? [],
     onTilesChange: (newTiles) => setConfig((prev) => (prev ? { ...prev, tiles: newTiles } : prev)),
@@ -791,6 +791,7 @@ export default function DashboardPage({ params }: { params: { id: string } }) {
           busy={editBusy}
           onApply={(edit) => void applyEdit(editState.tileIndex, { edit })}
           onReset={() => void applyEdit(editState.tileIndex, { reset: true })}
+          onPreview={(edit) => previewEdit(editState.tileIndex, edit)}
           onClose={closeEdit}
         />
       )}

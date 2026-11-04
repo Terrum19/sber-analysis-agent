@@ -18,6 +18,8 @@ export interface TileEditPanelProps {
   busy?: boolean;
   onApply: (edit: TileEdit) => void;
   onReset: () => void;
+  /** Мгновенное превью цвета и прозрачности до ответа бэкенда. */
+  onPreview?: (edit: TileEdit) => void;
   onClose: () => void;
 }
 
@@ -51,7 +53,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** Панель правки графика у плитки (F-21): оси, сортировка, топ-N, фильтр, подписи. */
-export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset, onClose }: TileEditPanelProps) {
+export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset, onPreview, onClose }: TileEditPanelProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const usermeta = (tile.spec?.usermeta ?? {}) as Record<string, any>;
@@ -77,16 +79,22 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
   }, [dragging]);
 
   // Правка применяется сразу по мере выбора; ввод текста — после короткой паузы
-  const applyRef = useRef({ onApply, onReset });
-  applyRef.current = { onApply, onReset };
+  const applyRef = useRef({ onApply, onReset, onPreview });
+  applyRef.current = { onApply, onReset, onPreview };
+  // Цвет и прозрачность видны сразу; ползунок сохраняется, когда его отпустят
+  const paintKey = JSON.stringify([edit.colors, edit.opacity, edit.opacities]);
   useEffect(() => {
-    if (!touched) return;
+    if (touched) applyRef.current.onPreview?.(edit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paintKey, touched]);
+  useEffect(() => {
+    if (!touched || dragging) return;
     const timer = setTimeout(() => {
       if (Object.keys(edit).length) applyRef.current.onApply(edit);
       else applyRef.current.onReset();
     }, APPLY_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [edit, touched]);
+  }, [edit, touched, dragging]);
   const [pos, setPos] = useState({ top: anchorRect.bottom + 4, left: anchorRect.left });
 
   useLayoutEffect(() => {

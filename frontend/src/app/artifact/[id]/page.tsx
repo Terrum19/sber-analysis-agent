@@ -29,7 +29,7 @@ export default function ArtifactPage({ params }: { params: { id: string } }) {
   useEffect(() => setMounted(true), []);
   // Правка графика на весь экран (F-21): плитка артефакта живёт в браузере
   const updateArtifactTile = useArtifactStore((s) => s.updateArtifactTile);
-  const { editState, openEdit, closeEdit, applyEdit, busy } = useTileEdit({
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy } = useTileEdit({
     dashboardId: null,
     tiles: artifact ? [artifact.tile] : [],
     onTilesChange: ([tile]) => tile && updateArtifactTile(params.id, tile),
@@ -107,6 +107,7 @@ export default function ArtifactPage({ params }: { params: { id: string } }) {
                 busy={busy}
                 onApply={(edit) => void applyEdit(0, { edit })}
                 onReset={() => void applyEdit(0, { reset: true })}
+          onPreview={(edit) => previewEdit(0, edit)}
                 onClose={closeEdit}
               />
             )}

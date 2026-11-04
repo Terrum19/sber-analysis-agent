@@ -243,7 +243,7 @@ export default function Canvas({ sessionId }: Props) {
     }
   }
 
-  const { editState, openEdit, closeEdit, applyEdit, busy: editBusy } = useTileEdit({
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy: editBusy } = useTileEdit({
     dashboardId: dashboardId,
     tiles: displayTiles,
     onTilesChange: (nextTiles) => writeTiles(nextTiles),
@@ -852,6 +852,7 @@ export default function Canvas({ sessionId }: Props) {
           busy={editBusy}
           onApply={(edit) => void applyEdit(editState.tileIndex, { edit })}
           onReset={() => void applyEdit(editState.tileIndex, { reset: true })}
+          onPreview={(edit) => previewEdit(editState.tileIndex, edit)}
           onClose={closeEdit}
         />
       )}

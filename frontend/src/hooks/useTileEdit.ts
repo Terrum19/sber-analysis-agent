@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { editTileSpec, updateDashboard, type TileEdit } from "@/api/client";
 import type { DashboardTile } from "@/types/dashboard";
 import { useT } from "@/i18n/useT";
+import { previewPaint } from "@/lib/tileEditPreview";
 
 export interface UseTileEditOptions {
   dashboardId: string | null;
@@ -55,5 +56,18 @@ export function useTileEdit({ dashboardId, tiles, onTilesChange, onNotify }: Use
     [dashboardId, onNotify, onTilesChange, t],
   );
 
-  return { editState, openEdit, closeEdit, applyEdit, busy };
+  /** Цвет и прозрачность — сразу на клиенте; старый ответ бэкенда превью не перетрёт. */
+  const previewEdit = useCallback(
+    (tileIndex: number, edit: TileEdit) => {
+      const tile = tilesRef.current[tileIndex];
+      if (!tile?.spec) return;
+      seqRef.current++;
+      onTilesChange(
+        tilesRef.current.map((item, i) => (i === tileIndex ? { ...item, spec: previewPaint(tile.spec!, edit) } : item)),
+      );
+    },
+    [onTilesChange],
+  );
+
+  return { editState, openEdit, closeEdit, applyEdit, previewEdit, busy };
 }
