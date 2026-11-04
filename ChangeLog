@@ -1,3 +1,63 @@
+2026-11-04  Dmitriy Yakushonok  <dmitriyyakushonok@yandex.ru>
+
+	Пользовательские инструменты (Custom Tools), расширенные настройки системы,
+	изоляция песочницы WASM, управление каталогом инструментов.
+	* backend/app/core/tools/custom.py: Новый. Реализация CustomTool,
+	ArgumentDef, dynamic make_custom_args_model, форматтер SQL-шаблонов
+	format_sql_template с безопасным экранированием идентификаторов и защитой
+	от коллизий подстрок аргументов, валидатор AST validate_safe_python_ast
+	с запретом небезопасных модулей и вызовов, валидация типов и диапазонов.
+	* backend/app/core/tools/store.py: Новый. SQLite-хранилище кастомных
+	инструментов CustomToolStore (CRUD, атомарность, обработка дубликатов
+	ToolAlreadyExistsError), загрузчик инструментов в реестр при старте.
+	* backend/app/core/tools/registry.py: Поддержка кастомных инструментов,
+	разрешение псевдонимов через _aliases (resolve_canonical_name), инкапсуляция
+	доступа к инструментам через публичные методы get_tool(), canonical_builtin_names(),
+	многопроцессная синхронизация sync_if_needed() по версии SQLite.
+	* backend/app/core/system/store.py: Новый. SQLite-хранилище системных
+	настроек SystemSettingsStore: параметры LLM (base_url, model, num_ctx),
+	список отключенных встроенных инструментов, глубина шагов агента (3..25),
+	таймстемп версионирования custom_tools_updated_at, сброс к дефолтам.
+	* backend/app/core/sandbox/wasm_runtime.py (WASMSandbox.run_python): Новый метод
+	для автономного выполнения фрагментов Python-кода в изолированном workspace.
+	(available_mb): Кроссплатформенная обработка sysconf для macOS/BSD.
+	* backend/app/api/routes/tools.py: Новые эндпоинты GET/POST /api/tools,
+	PATCH/DELETE /api/tools/{name}, POST /api/tools/test (пробный запуск
+	на таблице с превью и очисткой), POST /api/tools/reset-builtin.
+	* backend/app/api/routes/system.py: Новые эндпоинты GET /api/system/status,
+	POST /api/system/ping-llm, POST /api/system/test-sandbox,
+	POST /api/system/clean-temp-tables (безопасное удаление осиротевших таблиц),
+	GET/PATCH /api/system/runtime-config.
+	* backend/app/api/schemas/tools.py: Схемы Pydantic для инструментов,
+	валидаторы уникальности аргументов, валидаторы синтаксиса.
+	* backend/app/api/schemas/system.py: Схемы системного статуса, пинга LLM,
+	диагностики песочницы, очистки таблиц и конфигурации рантайма.
+	* frontend/src/components/settings/AdvancedSettingsModal.tsx: Модальное окно
+	расширенных настроек с вкладками «Инструменты» и «Окружение».
+	* frontend/src/components/settings/ToolsManagementTab.tsx: Новый компонент
+	каталога инструментов, поиск, фильтры, управление статусом встроенных тулов.
+	* frontend/src/components/settings/EnvironmentSettingsTab.tsx: Новый компонент
+	настроек LLM, плавный ползунок шагов плана (3..25) с кнопкой сброса,
+	мониторинг хранилища с очисткой и диагностика песочницы.
+	* frontend/src/components/settings/CreateCustomToolModal.tsx: Модальное окно
+	создания инструмента, добавление аргументов, редактор кода, тестовый запуск.
+	* frontend/src/components/settings/CodeEditor.tsx: Редактор кода с подсветкой
+	синтаксиса SQL и Python.
+	* frontend/src/lib/api/toolsApi.ts, systemApi.ts: Клиенты API.
+	* docs/custom_tools_and_settings.md: Новая подробная документация архитектуры,
+	модели безопасности, API и синхронизации воркеров.
+	* docs/architecture.md, README.md, Architecture.md, docs/sandbox.md: Обновлены
+	поддержкой кастомных инструментов и системных настроек.
+	* backend/tests/conftest.py (_restore_global_state): Автоматическая изоляция
+	глобального состояния реестра и настроек между запусками тестов.
+	* backend/tests/unit/: Новые и обновленные тесты test_custom_tool.py,
+	test_custom_tools_api.py, test_custom_tools_store.py, test_system_api.py,
+	test_system_settings_store.py, test_lifespan_and_full_lifecycle.py,
+	test_multi_worker_sync.py, test_sandbox_diagnostics.py,
+	test_security_sql_and_python.py, test_tool_alias_regression.py,
+	test_contract_schemas.py, test_duckdb_cleanup_safe.py.
+	Достигнуто 100% покрытие statements и branches по всем целевым модулям.
+
 2026-10-31  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
 
 	Стрим ответа, токены по шагам и плиткам, Markdown в чате (из #266).

@@ -1,7 +1,7 @@
 # Архитектура
 
 Подробности по отдельным частям — в [docs/](docs/): [агентный цикл и события
-чата](docs/architecture.md), [память](docs/memory.md), [коннекторы](docs/data_connectors.md),
+чата](docs/architecture.md), [пользовательские инструменты и настройки](docs/custom_tools_and_settings.md), [память](docs/memory.md), [коннекторы](docs/data_connectors.md),
 [песочница](docs/sandbox.md), [визуализация и дашборды](docs/visualization.md),
 [промпты](docs/prompts.md), [eval](docs/eval.md).
 
@@ -20,8 +20,8 @@
                                                      │
                                                      ▼
                                      Реестр инструментов (SQL-шаблоны, статистика,
-                                     временные ряды) + WASM-песочница (Pyodide)
-                                     для кода, который пишет LLM
+                                     пользовательские SQL/Python инструменты) +
+                                     WASM-песочница (Pyodide)
 ```
 
 ### Один ход диалога

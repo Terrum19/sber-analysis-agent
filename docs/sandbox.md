@@ -46,6 +46,15 @@
 
 Типы колонок результата DuckDB определяет заново по CSV (`read_csv_auto`).
 
+## Пользовательские Python-инструменты (Custom Tools)
+
+Та же самая WASM-песочница (`WASMSandbox`) используется для безопасного выполнения пользовательских Python-инструментов, зарегистрированных через UI/API (`CustomTool`, см. [custom_tools_and_settings.md](custom_tools_and_settings.md)):
+- Входные переменные аргументов инъецируются в начало скрипта.
+- Входная таблица выгружается в `/sandbox/input.csv` как DataFrame `df`.
+- Выходное значение `result` валидируется и выгружается в `/sandbox/result.csv`.
+- Метод `WASMSandbox.run_python(code)` позволяет выполнить автономный фрагмент Python в изолированном workspace (используется для проверки песочницы в системной диагностике).
+- При отсутствии Node.js/Pyodide выполнение Python-кода блокируется, за исключением режима локальной разработки при явном `ALLOW_UNSAFE_PYTHON_FALLBACK=true`.
+
 ## Рантайм
 
 Python 3.13 в Pyodide 0.29.5 под Node.js 20 или новее (`backend/sandbox/`):
