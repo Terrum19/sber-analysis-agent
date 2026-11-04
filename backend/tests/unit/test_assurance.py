@@ -8,7 +8,7 @@ from app.api.schemas.chat import ChatRequest
 from app.core.agent.assurance import checks
 from app.core.agent.assurance.critic import Critic, settle
 from app.core.agent.assurance.evidence import build_evidence, describe_findings
-from app.core.agent.assurance.loop import REPAIR_FAILED
+from app.core.agent.assurance.loop import REPAIR_FAILED, Assurance
 from app.core.agent.orchestrator import AgentOrchestrator
 from app.core.agent.step_executor import StepExecutor
 from app.core.data.duckdb_manager import DuckDBManager
@@ -370,6 +370,23 @@ def test_second_round_failure_keeps_the_fixed_answer(db):
     assert turn["draft"]["headline"] == "черновик"
 
 
+def test_second_round_failure_keeps_first_round_caveats(db, monkeypatch):
+    first = review("fix_insight", OUTLIERS, caveats=["Казань без выручки"])
+    critics = Critics(first, RuntimeError("x"), RuntimeError("x"))
+    agent, _ = agent_with(db, ScriptedPlanner(), critics, "черновик", "исправлено")
+    limits: list[str] = []
+    keep = Assurance._caveats
+    monkeypatch.setattr(
+        Assurance,
+        "_caveats",
+        staticmethod(lambda answer, rv: (keep(answer, rv), limits.append(answer.insight.limits))),
+    )
+
+    ask(agent)
+
+    assert limits == ["Казань без выручки"]
+
+
 def test_retry_after_an_invalid_critic_reply(db):
     critics = Critics(ValueError("не по схеме"), review("ok"))
     agent, _ = agent_with(db, ScriptedPlanner(), critics)
@@ -647,3 +664,13 @@ def test_second_round_marks_closed_issues_ok():
     period = next(c for c in final.checks if c.id == "period")
     assert (final.verdict, outliers.status, period.status) == ("ok", "ok", "ok")
     assert all(not check.evidence for check in final.checks)
+
+
+def test_caveat_on_wording_becomes_a_rewrite():
+    wording = ReviewIssue(check="claims", message="в заголовке выборка описана не по плану")
+    assert settle(review("caveat", wording)).verdict == "fix_insight"
+    # Во втором раунде переписывать уже нельзя: остаётся оговорка.
+    assert settle(review("caveat", wording), round=2).verdict == "caveat"
+    # Оговорка по данным, а не по формулировке, остаётся оговоркой.
+    data = ReviewIssue(check="nulls", message="у части задач нет даты начала")
+    assert settle(review("caveat", data)).verdict == "caveat"

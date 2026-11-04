@@ -79,6 +79,10 @@ def settle(review: Review, round: int = 1) -> Review:
     # Замечание к ответу, метрике или числам при «ok» — вывод неверен, а не «в порядке» (eval 31.10).
     if verdict == "ok" and any(issue.check in WRONG_ANSWER for issue in issues):
         verdict = "fix_insight"
+    # Неверная формулировка вывода (claims) лечится переписыванием, а не оговоркой:
+    # иначе неверный заголовок остаётся в ответе (F-19 тест, 04.11).
+    if verdict == "caveat" and any(issue.check == "claims" for issue in issues):
+        verdict = "fix_insight"
     if round > 1 and verdict in REPAIRS:
         verdict = "caveat"
     caveats = [text.strip() for text in review.caveats if text.strip()]
