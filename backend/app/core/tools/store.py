@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
 import uuid
@@ -18,8 +19,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.core.tools.custom import ArgumentDef, CustomTool
-from app.core.tools.registry import tool_registry
+from app.core.tools.custom import ArgumentDef, CustomTool, validate_code_syntax
+from app.core.tools.registry import BUILTIN_TOOL_NAMES, tool_registry
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS custom_tools (
@@ -230,7 +233,21 @@ def load_custom_tools_into_registry(store: CustomToolStore | None = None) -> lis
     records = tool_store.list()
     loaded_tools: list[CustomTool] = []
     for record in records:
-        tool = record.to_tool()
-        tool_registry.register(tool)
-        loaded_tools.append(tool)
+        if record.name in BUILTIN_TOOL_NAMES:
+            logger.error(
+                "Пользовательский инструмент '%s' совпадает со встроенным инструментом платформы. Пропуск регистрации.",
+                record.name,
+            )
+            continue
+        try:
+            validate_code_syntax(record.implementation_type, record.code, record.arguments)
+            tool = record.to_tool()
+            tool_registry.register(tool)
+            loaded_tools.append(tool)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "Ошибка инициализации пользовательского инструмента '%s' из БД: %s",
+                record.name,
+                exc,
+            )
     return loaded_tools

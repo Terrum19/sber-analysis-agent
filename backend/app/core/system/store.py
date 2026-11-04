@@ -119,9 +119,26 @@ class SystemSettingsStore:
         self.set("disabled_builtin_tools", json.dumps(sorted(disabled)))
 
         # Применяем в реестре рантайма
-        tool = tool_registry._tools.get(name)
+        tool = tool_registry.get_tool(name)
         if tool is not None:
             tool.set_enabled(enabled)
+        self.touch_tools_version()
+
+    def get_tools_version(self) -> float:
+        """Получить временную метку последней модификации инструментов."""
+        val = self.get("custom_tools_updated_at")
+        if val is None:
+            return 0.0
+        try:
+            return float(val)
+        except ValueError:
+            return 0.0
+
+    def touch_tools_version(self) -> float:
+        """Обновить временную метку модификации инструментов."""
+        now = time.time()
+        self.set("custom_tools_updated_at", str(now))
+        return now
 
     def get_llm_settings(self) -> dict[str, Any]:
         """Получить текущие параметры LLM (base_url, model, num_ctx)."""
@@ -181,17 +198,18 @@ class SystemSettingsStore:
         self.set("disabled_builtin_tools", "[]")
 
         for name in BUILTIN_TOOL_NAMES:
-            tool = tool_registry._tools.get(name)
+            tool = tool_registry.get_tool(name)
             if tool is not None:
                 tool.set_enabled(True)
 
+        self.touch_tools_version()
         return re_enabled
 
     def apply_to_runtime(self) -> None:
         """Применить сохранённые настройки к рантайму при старте приложения."""
         disabled = self.get_disabled_builtin_tools()
         for name in disabled:
-            tool = tool_registry._tools.get(name)
+            tool = tool_registry.get_tool(name)
             if tool is not None:
                 tool.set_enabled(False)
 

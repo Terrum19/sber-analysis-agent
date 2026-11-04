@@ -4,6 +4,7 @@ import tempfile
 
 import pytest
 
+from app.config import settings
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.tools.custom import (
     ArgumentDef,
@@ -52,17 +53,103 @@ def test_validate_code_syntax_sql():
     # Valid SQL with input table
     validate_code_syntax("sql", "SELECT * FROM {input_table} WHERE id > 0")
     validate_code_syntax("sql", "SELECT * FROM $input_table")
-    # Valid SQL without placeholder if FROM is present
-    validate_code_syntax("sql", "SELECT a, b FROM table1")
-    # Missing input table and FROM
-    with pytest.raises(ValueError, match="SQL-шаблон должен содержать"):
+    validate_code_syntax("sql", "WITH cte AS (SELECT * FROM {input_table}) SELECT * FROM cte")
+
+    # Missing input table
+    with pytest.raises(ValueError, match="SQL-шаблон должен содержать плейсхолдер {input_table}"):
+        validate_code_syntax("sql", "SELECT a, b FROM table1")
+    with pytest.raises(ValueError, match="SQL-шаблон должен содержать плейсхолдер {input_table}"):
         validate_code_syntax("sql", "SELECT 1 + 1")
+
+    # Multiple statements
+    with pytest.raises(ValueError, match="множественные запросы через ';' запрещены"):
+        validate_code_syntax("sql", "SELECT * FROM {input_table}; DROP TABLE orders;")
+
+    # Non-SELECT/WITH statements
+    with pytest.raises(ValueError, match="должен начинаться с SELECT или WITH"):
+        validate_code_syntax("sql", "VALUES (1, 2) -- {input_table}")
+
+    # Forbidden operations
+    with pytest.raises(ValueError, match="Недопустимая операция 'UPDATE'"):
+        validate_code_syntax("sql", "UPDATE {input_table} SET a = 1")
+    with pytest.raises(ValueError, match="Недопустимая операция 'DROP'"):
+        validate_code_syntax("sql", "SELECT * FROM {input_table} WHERE id IN (DROP TABLE x)")
+    with pytest.raises(ValueError, match="Недопустимая операция 'ATTACH'"):
+        validate_code_syntax("sql", "SELECT * FROM {input_table} WHERE id = (ATTACH 'db.duckdb')")
 
 
 def test_validate_code_syntax_python():
     validate_code_syntax("python", "df['margin'] = df['a'] - df['b']\nresult = df")
     with pytest.raises(ValueError, match="Синтаксическая ошибка в коде Python"):
         validate_code_syntax("python", "def broken_func(:\n    pass")
+
+
+def test_validate_safe_python_ast_security():
+    # Block dangerous imports
+    with pytest.raises(ValueError, match="Импорт модуля 'os' запрещён"):
+        validate_code_syntax("python", "import os\nresult = df")
+    with pytest.raises(ValueError, match="Импорт модуля 'sys' запрещён"):
+        validate_code_syntax("python", "import sys\nresult = df")
+    with pytest.raises(ValueError, match="запрещён в пользовательском коде"):
+        validate_code_syntax("python", "from subprocess import run\nresult = df")
+    with pytest.raises(ValueError, match="Импорт модуля 'shutil' запрещён"):
+        validate_code_syntax("python", "import shutil\nresult = df")
+
+    # Block dangerous calls
+    with pytest.raises(ValueError, match="Вызов функции 'eval\\(\\)' запрещён"):
+        validate_code_syntax("python", "eval('1+1')\nresult = df")
+    with pytest.raises(ValueError, match="Вызов функции 'exec\\(\\)' запрещён"):
+        validate_code_syntax("python", "exec('1+1')\nresult = df")
+    with pytest.raises(ValueError, match="Вызов функции 'open\\(\\)' запрещён"):
+        validate_code_syntax("python", "open('/etc/passwd')\nresult = df")
+    with pytest.raises(ValueError, match="Вызов функции '__import__\\(\\)' запрещён"):
+        validate_code_syntax("python", "__import__('os')\nresult = df")
+
+    # Block dangerous attributes
+    with pytest.raises(
+        ValueError, match="Доступ к специальному атрибуту '__subclasses__' запрещён"
+    ):
+        validate_code_syntax("python", "x = ().__class__.__subclasses__()\nresult = df")
+    with pytest.raises(ValueError, match="Доступ к специальному атрибуту '__globals__' запрещён"):
+        validate_code_syntax("python", "x = func.__globals__\nresult = df")
+
+
+def test_argument_def_validations():
+    # Valid argument def
+    arg = ArgumentDef(name="valid_name", type="int", default=42)
+    assert arg.name == "valid_name"
+
+    # Invalid names
+    with pytest.raises(ValueError, match="должно быть валидным идентификатором Python"):
+        ArgumentDef(name="123bad", type="int")
+    with pytest.raises(ValueError, match="должно быть валидным идентификатором Python"):
+        ArgumentDef(name="foo-bar", type="int")
+
+    # Python keyword names
+    with pytest.raises(ValueError, match="не быть ключевым словом"):
+        ArgumentDef(name="def", type="str")
+    with pytest.raises(ValueError, match="не быть ключевым словом"):
+        ArgumentDef(name="class", type="str")
+    with pytest.raises(ValueError, match="не быть ключевым словом"):
+        ArgumentDef(name="import", type="str")
+
+    # Type mismatch in default
+    with pytest.raises(
+        ValueError, match="Дефолтное значение для типа 'int' должно быть целым числом"
+    ):
+        ArgumentDef(name="val", type="int", default="not an int")
+    with pytest.raises(ValueError, match="Дефолтное значение для типа 'float' должно быть числом"):
+        ArgumentDef(name="val", type="float", default="not a float")
+    with pytest.raises(
+        ValueError, match="Дефолтное значение для типа 'bool' должно быть True/False"
+    ):
+        ArgumentDef(name="val", type="bool", default="not a bool")
+    with pytest.raises(ValueError, match="Дефолтное значение для типа 'str' должно быть строкой"):
+        ArgumentDef(name="val", type="str", default=123)
+    with pytest.raises(
+        ValueError, match="Дефолтное значение для 'list\\[column\\]' должно быть списком"
+    ):
+        ArgumentDef(name="val", type="list[column]", default="col1")
 
 
 def test_make_custom_args_model():
@@ -86,6 +173,17 @@ def test_make_custom_args_model():
     assert parsed.limit == 10
     assert parsed.active is True
     assert parsed.label == "test"
+
+
+def test_make_custom_args_model_duplicate_names():
+    with pytest.raises(ValueError, match="должны быть уникальными"):
+        make_custom_args_model(
+            "dup_tool",
+            [
+                ArgumentDef(name="col", type="column"),
+                ArgumentDef(name="col", type="column"),
+            ],
+        )
 
 
 def test_format_sql_template():
@@ -119,6 +217,25 @@ def test_format_sql_template():
     assert "NULL" in res
 
 
+def test_format_sql_template_substring_safety_and_unknown_placeholders():
+    # Substring collision test: {cat} vs {category}
+    args_def = [
+        ArgumentDef(name="category", type="column"),
+        ArgumentDef(name="cat", type="column"),
+    ]
+    args_dict = {
+        "category": "big_category",
+        "cat": "small_cat",
+    }
+    template = "SELECT {category}, {cat}, $category, $cat FROM {input_table}"
+    res = format_sql_template(template, "items", args_dict, args_def)
+    assert '"big_category", "small_cat", "big_category", "small_cat"' in res
+
+    # Unknown placeholder test
+    with pytest.raises(ValueError, match="незаполненные или неизвестные плейсхолдеры"):
+        format_sql_template("SELECT {unknown_field} FROM {input_table}", "items", {}, [])
+
+
 def test_custom_tool_sql_execution():
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE orders (id INT, revenue DOUBLE, cost DOUBLE)")
@@ -147,7 +264,24 @@ def test_custom_tool_sql_execution():
     assert pytest.approx(rows[1]["margin"], 0.001) == 0.25
 
 
-def test_custom_tool_python_execution_fallback():
+def test_custom_tool_python_blocked_without_sandbox(monkeypatch):
+    monkeypatch.setattr(settings, "allow_unsafe_python_fallback", False)
+    db = DuckDBManager(":memory:")
+    db.execute("CREATE TABLE metrics (val INT)")
+
+    tool = CustomTool(
+        name="blocked_py",
+        description="Blocked without sandbox",
+        implementation_type="python",
+        code="result = df",
+        arguments=[],
+    )
+    with pytest.raises(RuntimeError, match="Изолированная песочница WASM недоступна"):
+        tool.run(db, "metrics")
+
+
+def test_custom_tool_python_execution_fallback(monkeypatch):
+    monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE metrics (val INT)")
     db.execute("INSERT INTO metrics VALUES (10), (20), (30)")
@@ -170,7 +304,8 @@ result = df
     assert rows[2]["val_sq"] == 900
 
 
-def test_custom_tool_python_scalar_result():
+def test_custom_tool_python_scalar_result(monkeypatch):
+    monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
     db.execute("INSERT INTO test_data VALUES (1), (2), (3)")
@@ -188,7 +323,8 @@ def test_custom_tool_python_scalar_result():
     assert rows[0]["value"] == 6
 
 
-def test_custom_tool_python_empty_result_error():
+def test_custom_tool_python_empty_result_error(monkeypatch):
+    monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
 
@@ -275,7 +411,8 @@ def test_format_sql_template_list_column_single_str():
     assert '"single_col"' in res
 
 
-def test_custom_tool_python_list_and_empty_results():
+def test_custom_tool_python_list_and_empty_results(monkeypatch):
+    monkeypatch.setattr(settings, "allow_unsafe_python_fallback", True)
     db = DuckDBManager(":memory:")
     db.execute("CREATE TABLE test_data (x INT)")
     db.execute("INSERT INTO test_data VALUES (1)")
@@ -303,3 +440,10 @@ def test_custom_tool_python_list_and_empty_results():
     rows = db.query(f"SELECT * FROM {res_empty}")
     assert len(rows) == 1
     assert rows[0]["result"] == "empty"
+
+
+def test_tool_registry_is_registered():
+    from app.core.tools.registry import tool_registry
+
+    assert tool_registry.is_registered("aggregate") is True
+    assert tool_registry.is_registered("definitely_not_registered_xyz") is False

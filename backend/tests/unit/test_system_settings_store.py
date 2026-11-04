@@ -174,3 +174,17 @@ def test_system_store_llm_settings(temp_system_store: SystemSettingsStore):
     assert settings.llm_base_url == "http://remote-host:11434/v1"
     assert settings.llm_model == "deepseek-coder:6.7b"
     assert settings.llm_num_ctx == 32768
+
+
+def test_tools_versioning(temp_system_store):
+    # Initial version is 0.0 if not set
+    assert temp_system_store.get_tools_version() == 0.0
+
+    # Touch version updates timestamp
+    v1 = temp_system_store.touch_tools_version()
+    assert v1 > 0
+    assert temp_system_store.get_tools_version() == v1
+
+    # Corrupted version falls back to 0.0
+    temp_system_store.set("custom_tools_updated_at", "not_a_float")
+    assert temp_system_store.get_tools_version() == 0.0

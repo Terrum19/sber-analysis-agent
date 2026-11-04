@@ -94,10 +94,20 @@ class ToolRegistry:
         self._tools[alias] = self.get(tool_name)
         self._hidden.add(alias)
 
-    def unregister(self, name: str) -> None:
-        """Удалить тул из реестра."""
+    def unregister(self, name: str) -> bool:
+        """Удалить тул из реестра. Возвращает True, если тул был зарегистрирован."""
+        existed = name in self._tools
         self._tools.pop(name, None)
         self._hidden.discard(name)
+        return existed
+
+    def get_tool(self, name: str) -> BaseTool | None:
+        """Получить инструмент по имени независимо от статуса enabled (None, если не найден)."""
+        return self._tools.get(name)
+
+    def is_hidden(self, name: str) -> bool:
+        """Скрыт ли инструмент от планировщика."""
+        return name in self._hidden
 
     def is_registered(self, name: str) -> bool:
         """Проверить, зарегистрирован ли тул под именем."""

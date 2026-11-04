@@ -49,7 +49,7 @@ async def list_tools(
     # Пользовательские инструменты из базы
     for name, rec in custom_records.items():
         # Проверяем, зарегистрирован ли в рантайме
-        registered_tool = tool_registry._tools.get(name)
+        registered_tool = tool_registry.get_tool(name)
         enabled = registered_tool.enabled() if registered_tool is not None else rec.enabled
         sig = registered_tool.signature() if registered_tool is not None else ""
 
@@ -80,11 +80,11 @@ async def list_tools(
         )
 
     # Встроенные инструменты
-    for name, tool in tool_registry._tools.items():
+    for name, tool in tool_registry.all_tools().items():
         if name in custom_records:
             continue
         # Пропускаем алиасы
-        if name in tool_registry._hidden and name != tool.name:
+        if tool_registry.is_hidden(name) and name != tool.name:
             continue
 
         items.append(
@@ -169,15 +169,25 @@ async def create_tool(
             )
 
         test_args = req.test_arguments or {}
+        test_tbl = None
         try:
             parsed = custom_tool.parse_args(arguments=test_args)
-            custom_tool.execute(db, req.test_table, parsed)
+            test_tbl = custom_tool.execute(db, req.test_table, parsed)
         except Exception as exc:
             logger.warning("Тестовый прогон инструмента %s провалился: %s", req.name, exc)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Тестовый прогон инструмента завершился ошибкой: {exc}",
             ) from exc
+        finally:
+            if test_tbl:
+                try:
+                    with db.lock:
+                        db.execute(f'DROP TABLE IF EXISTS "{test_tbl}"')
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "Не удалось удалить временную тестовую таблицу %s: %s", test_tbl, exc
+                    )
 
     # 6. Сохраняем в SQLite
     record = CustomToolRecord(
@@ -194,6 +204,7 @@ async def create_tool(
 
     # 7. Регистрируем в ToolRegistry без перезапуска
     tool_registry.register(custom_tool)
+    get_system_store().touch_tools_version()
     logger.info("Пользовательский инструмент '%s' успешно зарегистрирован", req.name)
 
     return ToolItemOut(
@@ -252,6 +263,7 @@ async def test_tool(
         implementation_type=req.implementation_type,
         arguments=arguments,
     )
+    result_table = None
     try:
         parsed = temp_tool.parse_args(arguments=req.test_arguments)
         result_table = temp_tool.execute(db, req.table_name, parsed)
@@ -268,6 +280,13 @@ async def test_tool(
     except Exception as exc:  # noqa: BLE001
         logger.info("Пробный запуск тула завершился с ошибкой: %s", exc)
         return ToolTestResponse(success=False, error=str(exc))
+    finally:
+        if result_table:
+            try:
+                with db.lock:
+                    db.execute(f'DROP TABLE IF EXISTS "{result_table}"')
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Не удалось удалить временную таблицу %s: %s", result_table, exc)
 
 
 @router.post("/reset-builtin", response_model=list[str])
@@ -293,7 +312,12 @@ async def update_tool(
         if req.enabled is not None:
             system_store = get_system_store()
             system_store.set_builtin_tool_enabled(name, req.enabled)
-        tool = tool_registry._tools[name]
+        tool = tool_registry.get_tool(name)
+        if tool is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Инструмент '{name}' не найден в реестре.",
+            )
         return ToolItemOut(
             name=tool.name,
             description=tool.description,
@@ -315,6 +339,8 @@ async def update_tool(
         updates["description"] = req.description
     if req.enabled is not None:
         updates["enabled"] = req.enabled
+
+    # Если обновляется код
     if req.code is not None:
         arguments = [
             ArgumentDef(
@@ -331,8 +357,10 @@ async def update_tool(
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
         updates["code"] = req.code
+
+    # Если обновляются аргументы без изменения кода — проверяем совместимость старого кода с новыми аргументами
     if req.arguments is not None:
-        updates["arguments"] = [
+        new_args = [
             ArgumentDef(
                 name=arg.name,
                 type=arg.type,
@@ -342,6 +370,12 @@ async def update_tool(
             )
             for arg in req.arguments
         ]
+        target_code = req.code or record.code
+        try:
+            validate_code_syntax(record.implementation_type, target_code, new_args)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        updates["arguments"] = new_args
 
     updated = store.update(name, updates)
     if updated is None:
@@ -351,7 +385,7 @@ async def update_tool(
         )
 
     # Обновляем реестр
-    registered_tool = tool_registry._tools.get(name)
+    registered_tool = tool_registry.get_tool(name)
     if isinstance(registered_tool, CustomTool):
         if req.enabled is not None:
             registered_tool.set_enabled(req.enabled)
@@ -364,7 +398,8 @@ async def update_tool(
         # Если тул ещё не был в реестре (например, только что добавили)
         tool_registry.register(updated.to_tool())
 
-    tool_in_reg = tool_registry._tools.get(name)
+    get_system_store().touch_tools_version()
+    tool_in_reg = tool_registry.get_tool(name)
     sig = tool_in_reg.signature() if tool_in_reg else ""
 
     return ToolItemOut(
@@ -412,5 +447,6 @@ async def delete_tool(
         )
 
     tool_registry.unregister(name)
+    get_system_store().touch_tools_version()
     logger.info("Пользовательский инструмент '%s' удалён из системы", name)
     return {"status": "deleted", "name": name}

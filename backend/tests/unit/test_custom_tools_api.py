@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_db
 from app.api.routes import tools
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.tools.custom import ArgumentDef
 from app.core.tools.registry import tool_registry
 from app.core.tools.store import CustomToolRecord, CustomToolStore
 
@@ -36,7 +37,7 @@ def test_app_client():
         yield client, store, db
 
         # Cleanup registry of any custom tools added during test
-        for tool_name in list(tool_registry._tools.keys()):
+        for tool_name in list(tool_registry.all_tools().keys()):
             if tool_name not in tools.BUILTIN_TOOL_NAMES:
                 tool_registry.unregister(tool_name)
 
@@ -384,7 +385,7 @@ def test_delete_tool(test_app_client):
     store.create(rec)
     tool_registry.register(rec.to_tool())
 
-    assert "delete_target_tool" in tool_registry._tools
+    assert tool_registry.get_tool("delete_target_tool") is not None
 
     # 1. Delete custom tool
     resp1 = client.delete("/api/tools/delete_target_tool")
@@ -393,7 +394,7 @@ def test_delete_tool(test_app_client):
 
     # Verifies it's deleted from SQLite and registry
     assert store.get("delete_target_tool") is None
-    assert "delete_target_tool" not in tool_registry._tools
+    assert tool_registry.get_tool("delete_target_tool") is None
 
     # 2. Delete non-existent (404)
     resp2 = client.delete("/api/tools/delete_target_tool")
@@ -420,15 +421,143 @@ def test_patch_tool_edge_cases(test_app_client, monkeypatch):
         code="SELECT 1",
     )
     store.create(rec)
-    # Ensure it is NOT in tool_registry._tools
+    # Ensure it is NOT in tool_registry
     tool_registry.unregister("edge_case_tool")
 
     # 1. Patch when tool not in registry yet (hits line 342)
     resp = client.patch("/api/tools/edge_case_tool", json={"description": "Now registered"})
     assert resp.status_code == 200
-    assert "edge_case_tool" in tool_registry._tools
+    assert tool_registry.get_tool("edge_case_tool") is not None
 
     # 2. Patch when store.update returns None (hits line 325)
     monkeypatch.setattr(store, "update", lambda *args, **kwargs: None)
     resp_err = client.patch("/api/tools/edge_case_tool", json={"description": "Fails"})
     assert resp_err.status_code == 500
+
+
+def test_test_tool_cleans_up_temporary_tables(test_app_client):
+    client, _, db = test_app_client
+    req = {
+        "implementation_type": "sql",
+        "code": "SELECT title FROM {input_table}",
+        "table_name": "products",
+    }
+    resp = client.post("/api/tools/test", json=req)
+    assert resp.status_code == 200
+    assert resp.json()["success"] is True
+
+    # Check duckdb tables: no temp_result_ tables exist
+    tables = [row["name"] for row in db.query("SHOW TABLES")]
+    temp_tables = [t for t in tables if t.startswith("temp_result_")]
+    assert len(temp_tables) == 0
+
+
+def test_create_tool_test_table_cleans_up_temporary_tables(test_app_client):
+    client, _, db = test_app_client
+    payload = {
+        "name": "cleanup_test_tool",
+        "description": "Verify table cleanup",
+        "implementation_type": "sql",
+        "code": "SELECT id, title FROM {input_table}",
+        "risk_confirmed": True,
+        "test_table": "products",
+    }
+    resp = client.post("/api/tools", json=payload)
+    assert resp.status_code == 201
+
+    # Check duckdb tables: no temp_result_ tables exist
+    tables = [row["name"] for row in db.query("SHOW TABLES")]
+    temp_tables = [t for t in tables if t.startswith("temp_result_")]
+    assert len(temp_tables) == 0
+
+
+def test_patch_tool_argument_validation(test_app_client):
+    client, store, _ = test_app_client
+    rec = CustomToolRecord(
+        name="patch_val_tool",
+        description="Test validation",
+        implementation_type="sql",
+        code="SELECT {my_arg} FROM {input_table}",
+        arguments=[ArgumentDef(name="my_arg", type="column")],
+    )
+    store.create(rec)
+    tool_registry.register(rec.to_tool())
+
+    # Try patching arguments with invalid name
+    resp = client.patch(
+        "/api/tools/patch_val_tool",
+        json={"arguments": [{"name": "123bad", "type": "column"}]},
+    )
+    assert resp.status_code == 422
+
+    # Duplicate argument names in patch
+    resp_dup = client.patch(
+        "/api/tools/patch_val_tool",
+        json={
+            "arguments": [
+                {"name": "col_a", "type": "column"},
+                {"name": "col_a", "type": "column"},
+            ]
+        },
+    )
+    assert resp_dup.status_code == 422
+
+    # Arguments missing placeholder used in existing code
+    resp_mismatch = client.patch(
+        "/api/tools/patch_val_tool",
+        json={"arguments": [{"name": "other_arg", "type": "column"}]},
+    )
+    assert resp_mismatch.status_code == 400
+    assert "необъявленные аргументы" in resp_mismatch.json()["detail"]
+
+
+def test_schema_argument_validation_and_defaults(test_app_client):
+    client, _, _ = test_app_client
+
+    # 1. Duplicate argument names on create
+    resp_dup = client.post(
+        "/api/tools",
+        json={
+            "name": "dup_args_tool",
+            "description": "Dup",
+            "implementation_type": "sql",
+            "code": "SELECT * FROM {input_table}",
+            "risk_confirmed": True,
+            "arguments": [
+                {"name": "x", "type": "int"},
+                {"name": "x", "type": "int"},
+            ],
+        },
+    )
+    assert resp_dup.status_code == 422
+
+    # 2. Type mismatch defaults
+    mismatches = [
+        ("int", "abc"),
+        ("float", "xyz"),
+        ("bool", "true_str"),
+        ("str", 123),
+        ("column", 123),
+        ("list[column]", "not_a_list"),
+        ("list[column]", [1, 2, 3]),
+    ]
+    for arg_type, bad_val in mismatches:
+        resp_bad = client.post(
+            "/api/tools",
+            json={
+                "name": "bad_arg_tool",
+                "description": "Bad default",
+                "implementation_type": "sql",
+                "code": "SELECT * FROM {input_table}",
+                "risk_confirmed": True,
+                "arguments": [{"name": "col", "type": arg_type, "default": bad_val}],
+            },
+        )
+        assert resp_bad.status_code == 422
+
+
+def test_patch_builtin_tool_missing_from_registry(test_app_client, monkeypatch):
+    client, _, _ = test_app_client
+    monkeypatch.setattr(tool_registry, "get_tool", lambda name: None)
+    resp = client.patch("/api/tools/aggregate", json={"enabled": False})
+    assert resp.status_code == 404

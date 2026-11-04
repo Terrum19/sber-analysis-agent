@@ -194,3 +194,53 @@ def test_load_custom_tools_into_registry(temp_store: CustomToolStore):
 
     # Cleanup
     tool_registry.unregister("autoload_tool")
+
+
+def test_load_custom_tools_skips_builtin_collision_and_errors(temp_store: CustomToolStore):
+    with temp_store._transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO custom_tools (
+                id, name, description, kind, arguments_json,
+                return_type, implementation_type, code, enabled,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "tool-bad-1",
+                "aggregate",  # builtin name collision
+                "Collision",
+                "transform",
+                "[]",
+                "table",
+                "sql",
+                "SELECT * FROM {input_table}",
+                1,
+                100.0,
+                100.0,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO custom_tools (
+                id, name, description, kind, arguments_json,
+                return_type, implementation_type, code, enabled,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "tool-bad-2",
+                "invalid_sql_tool",
+                "Invalid code syntax",
+                "transform",
+                "[]",
+                "table",
+                "sql",
+                "DROP TABLE dangerous;",  # invalid forbidden sql
+                1,
+                100.0,
+                100.0,
+            ),
+        )
+    loaded = load_custom_tools_into_registry(temp_store)
+    assert len(loaded) == 0

@@ -253,7 +253,7 @@ def _progress_event(stage: str, status: str, **fields: object) -> dict:
 def _is_tool_custom(name: str | None) -> bool:
     if not name:
         return False
-    tool = tool_registry._tools.get(name)
+    tool = tool_registry.get_tool(name)
     return getattr(tool, "is_custom", False)
 
 
