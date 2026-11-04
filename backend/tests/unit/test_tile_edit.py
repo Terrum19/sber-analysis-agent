@@ -85,3 +85,25 @@ def test_top_n_follows_value_sort_direction() -> None:
     assert rank_order(TileEdit(top_n=3, sort_by="value", sort_order="descending")) == "descending"
     assert rank_order(TileEdit(top_n=3, sort_by="value", sort_order="ascending")) == "ascending"
     assert rank_order(TileEdit(top_n=3, sort_by="label", sort_order="ascending")) == "descending"
+
+
+def test_colors_and_opacity_paint_categories_or_series() -> None:
+    spec = edit_spec(bar(), TileEdit(colors={"R1": "#ff0000"}, opacity=0.6, opacities={"R2": 0.2}))
+    color, opacity = spec["encoding"]["color"], spec["encoding"]["opacity"]
+    assert color == {"condition": [{"test": "'' + datum['region'] === 'R1'", "value": "#ff0000"}]}
+    assert opacity["value"] == 0.6
+    assert opacity["condition"][0]["value"] == 0.2
+    series = build_vega_spec("bar", data=ROWS, x="region", y="revenue", color="year")
+    painted = edit_spec(series, TileEdit(colors={"2021": "#00ff00"}))
+    assert painted["encoding"]["color"]["field"] == "year"
+    assert painted["encoding"]["color"]["condition"][0]["test"] == "'' + datum['year'] === '2021'"
+
+
+def test_bad_colors_are_rejected() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        TileEdit(colors={"R1": "red; drop"})
+    with pytest.raises(ValidationError):
+        TileEdit(opacities={"R1": 3})

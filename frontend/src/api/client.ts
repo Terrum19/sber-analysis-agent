@@ -769,6 +769,12 @@ export interface TileEdit {
   x_title?: string;
   y_title?: string;
   number_format?: string;
+  /** Цвет столбца по значению серии (если есть разбивка цветом) или категории. */
+  colors?: Record<string, string>;
+  /** Прозрачность всех столбцов, 0.05–1. */
+  opacity?: number;
+  /** Прозрачность отдельных столбцов. */
+  opacities?: Record<string, number>;
 }
 
 /**

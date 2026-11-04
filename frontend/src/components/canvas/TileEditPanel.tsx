@@ -137,6 +137,27 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
       .sort();
     return { start: days[0] ?? "", end: days[days.length - 1] ?? "" };
   }, [dateField, rows]);
+  // Что красится: серия цвета, иначе категория (ось без чисел)
+  const paintField = useMemo(() => {
+    const encoding = (tile.spec?.encoding ?? {}) as Record<string, { field?: string; type?: string } | undefined>;
+    if (encoding.color?.field) return encoding.color.field;
+    const axis = [encoding.x, encoding.y].find((channel) => channel?.field && channel.type !== "quantitative");
+    return axis?.field;
+  }, [tile.spec]);
+  const paintValues = useMemo(() => {
+    if (!paintField) return [];
+    const key = paintField.replace(/\\/g, "");
+    return Array.from(new Set(rows.map((row) => String(row[key] ?? "")))).slice(0, MAX_FILTER_VALUES);
+  }, [paintField, rows]);
+  const setIn = (key: "colors" | "opacities", item: string, value: string | number | undefined) =>
+    change((prev) => {
+      const map: Record<string, string | number> = { ...(prev[key] ?? {}) };
+      if (value === undefined) delete map[item];
+      else map[item] = value;
+      const next = { ...prev, [key]: map } as TileEdit;
+      if (!Object.keys(map).length) delete next[key];
+      return next;
+    });
   const chosen = new Set((edit.filter_values ?? []).map(String));
   const sortKey = edit.sort_by ? `${edit.sort_by}:${edit.sort_order ?? "descending"}` : "";
 
@@ -286,6 +307,62 @@ export default function TileEditPanel({ tile, anchorRect, busy, onApply, onReset
           </Row>
         )}
       </div>
+
+      {paintValues.length > 0 && (
+        <div className="border-t border-graphite-800 pt-2 space-y-2">
+          <Row label={t("tileEdit.opacityAll")}>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              value={Math.round((edit.opacity ?? 1) * 100)}
+              onChange={(e) => set("opacity", Number(e.target.value) === 100 ? "" : Number(e.target.value) / 100)}
+            />
+          </Row>
+          <div className="text-[11px] text-graphite-400">{t("tileEdit.colors")}</div>
+          <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+            {paintValues.map((value) => {
+              const color = edit.colors?.[value];
+              const alpha = edit.opacities?.[value];
+              return (
+                <div key={value} className="grid grid-cols-[22px_1fr_72px_16px] items-center gap-2 text-xs text-graphite-300">
+                  <input
+                    type="color"
+                    aria-label={value}
+                    value={color ?? "#888888"}
+                    onChange={(e) => setIn("colors", value, e.target.value)}
+                    className={`h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0 ${color ? "" : "opacity-40"}`}
+                  />
+                  <span className="truncate" title={value}>{value || "—"}</span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    title={t("tileEdit.opacity")}
+                    value={Math.round((alpha ?? edit.opacity ?? 1) * 100)}
+                    onChange={(e) => setIn("opacities", value, Number(e.target.value) / 100)}
+                  />
+                  {color !== undefined || alpha !== undefined ? (
+                    <button
+                      type="button"
+                      title={t("tileEdit.reset")}
+                      onClick={() => {
+                        setIn("colors", value, undefined);
+                        setIn("opacities", value, undefined);
+                      }}
+                      className="text-graphite-500 hover:text-graphite-100"
+                    >
+                      <Icon name="x" size={12} />
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="border-t border-graphite-800 pt-2 space-y-2">
         <Row label={t("tileEdit.chartTitle")}>

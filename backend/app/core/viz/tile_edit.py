@@ -7,14 +7,16 @@
 перестраивают спеку по свежим строкам и снова накладывают ту же правку.
 """
 
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.viz.vega_spec_builder import field_ref
 
 RANK_FIELD = "__edit_rank"
 TOTAL_FIELD = "__edit_total"
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 NUMBER_FORMATS = ("", ",.0f", ",.2f", ".1%", ".2~s")
 
 
@@ -41,6 +43,25 @@ class TileEdit(BaseModel):
     x_title: str | None = None
     y_title: str | None = None
     number_format: str | None = None
+    # Цвет и прозрачность столбцов: ключ — значение серии (если есть разбивка цветом)
+    # или категории; opacity — для всех, opacities — для отдельных.
+    colors: dict[str, str] | None = None
+    opacity: float | None = Field(default=None, ge=0.05, le=1)
+    opacities: dict[str, float] | None = None
+
+    @field_validator("colors")
+    @classmethod
+    def _hex_colors(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value and any(not HEX_COLOR.match(color) for color in value.values()):
+            raise ValueError("цвет — #rrggbb")
+        return value
+
+    @field_validator("opacities")
+    @classmethod
+    def _opacity_range(cls, value: dict[str, float] | None) -> dict[str, float] | None:
+        if value and any(not 0.05 <= alpha <= 1 for alpha in value.values()):
+            raise ValueError("прозрачность — от 0.05 до 1")
+        return value
 
     def picks(self) -> dict[str, str]:
         return {role: column for role in ("x", "y", "color") if (column := getattr(self, role))}
@@ -67,6 +88,39 @@ def _axes(spec: dict) -> tuple[str | None, str | None]:
     if y.get("type") != "quantitative" and x.get("type") == "quantitative":
         return "y", "x"
     return None, None
+
+
+def color_target(spec: dict) -> str | None:
+    """Колонка, значения которой красятся: серия цвета, иначе категория."""
+    encoding = spec.get("encoding") or {}
+    color = encoding.get("color")
+    if isinstance(color, dict) and color.get("field"):
+        return color["field"]
+    category_key, _ = _axes(spec)
+    return (encoding.get(category_key) or {}).get("field") if category_key else None
+
+
+def _conditions(column: str, values: dict[str, Any]) -> list[dict]:
+    datum = f"'' + {_datum(column.replace(chr(92), ''))}"
+    return [
+        {"test": f"{datum} === {_js_string(key)}", "value": value} for key, value in values.items()
+    ]
+
+
+def _paint(spec: dict, edit: TileEdit) -> None:
+    """Цвета и прозрачность конкретных столбцов — условиями поверх палитры темы."""
+    encoding = spec["encoding"]
+    target = color_target(spec)
+    if target and edit.colors:
+        color = encoding.get("color")
+        base = color if isinstance(color, dict) and color.get("field") else {}
+        encoding["color"] = {**base, "condition": _conditions(target, edit.colors)}
+    if edit.opacity is not None or (target and edit.opacities):
+        opacity: dict[str, Any] = {}
+        if target and edit.opacities:
+            opacity["condition"] = _conditions(target, edit.opacities)
+        opacity["value"] = edit.opacity if edit.opacity is not None else 1
+        encoding["opacity"] = opacity
 
 
 def _filters(edit: TileEdit, columns: set[str]) -> list[dict]:
@@ -171,6 +225,7 @@ def apply_edit(spec: dict, edit: TileEdit) -> dict:
             for tip in tooltip
         ]
 
+    _paint(spec, edit)
     if transforms:
         # Фильтр — до fold таблицы/матрицы: поля исходных строк есть только там.
         spec["transform"] = [*transforms, *(spec.get("transform") or [])]
