@@ -78,6 +78,9 @@ interface Props {
   sessionId: string;
 }
 
+/** Насколько близко к низу ленты считать, что пользователь «внизу» и лента должна прилипать. */
+const STICK_THRESHOLD_PX = 96;
+
 export default function ChatPanel({ sessionId }: Props) {
   const router = useRouter();
   const t = useT();
@@ -130,7 +133,7 @@ export default function ChatPanel({ sessionId }: Props) {
   const switchSessionTable = useSessionStore((s) => s.switchSessionTable);
   const bindSession = useSessionStore((s) => s.bindSession);
   const updateBrief = useSessionStore((s) => s.updateBrief);
-  useTableBrief(database?.id, activeTable);
+  const briefPolling = useTableBrief(database?.id, activeTable);
   const suggestions = activeBrief?.suggested_questions?.length
     ? activeBrief.suggested_questions
     : [t("chat.suggest1"), t("chat.suggest2")];
@@ -218,8 +221,13 @@ export default function ChatPanel({ sessionId }: Props) {
     if (run?.unseen) markSeen(sessionId);
   }, [run?.unseen, sessionId, markSeen]);
 
-  // Мгновенная прокрутка к последнему сообщению при открытии сессии/переключении вкладок
-  // и при новых сообщениях (без плавной «прокатки» всей истории с начала до конца)
+  // Лента «прилипает» к низу, только пока пользователь сам внизу (#292): ушёл вверх
+  // читать — стрим его не дёргает; вернулся к низу, отправил вопрос или открыл
+  // сессию — снова прилипаем. Прокрутка мгновенная, без «прокатки» всей истории.
+  const stickToBottomRef = useRef(true);
+  const [showJumpDown, setShowJumpDown] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+
   const scrollToBottom = () => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
@@ -228,13 +236,40 @@ export default function ChatPanel({ sessionId }: Props) {
     }
   };
 
+  function handleFeedScroll() {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD_PX;
+    stickToBottomRef.current = atBottom;
+    setShowJumpDown(!atBottom);
+    if (atBottom) setNewBelow(false);
+  }
+
+  function jumpToBottom() {
+    stickToBottomRef.current = true;
+    setShowJumpDown(false);
+    setNewBelow(false);
+    scrollContainerRef.current?.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: "smooth" });
+  }
+
+  // Новая сессия — всегда с конца ленты.
   useLayoutEffect(() => {
-    scrollToBottom();
+    stickToBottomRef.current = true;
+    setShowJumpDown(false);
+    setNewBelow(false);
+  }, [sessionId]);
+
+  useLayoutEffect(() => {
+    if (stickToBottomRef.current) scrollToBottom();
+    else setNewBelow(true);
   }, [sessionId, messages, streaming]);
 
   useEffect(() => {
+    if (!stickToBottomRef.current) return;
     scrollToBottom();
-    const rafId = requestAnimationFrame(scrollToBottom);
+    const rafId = requestAnimationFrame(() => {
+      if (stickToBottomRef.current) scrollToBottom();
+    });
     return () => cancelAnimationFrame(rafId);
   }, [sessionId, messages, streaming]);
 
@@ -356,6 +391,10 @@ export default function ChatPanel({ sessionId }: Props) {
       setTableError(t("chat.noTableWarning"));
       return;
     }
+    // Свой вопрос пользователь хочет видеть — возвращаемся к низу ленты.
+    stickToBottomRef.current = true;
+    setShowJumpDown(false);
+    setNewBelow(false);
     const options =
       typeof optionsOrRecovery === "string"
         ? { recoveryResponse: optionsOrRecovery }
@@ -646,7 +685,12 @@ export default function ChatPanel({ sessionId }: Props) {
       </div>
 
       {/* Лента сообщений */}
-      <div ref={scrollContainerRef} className="flex-1 space-y-5 overflow-y-auto px-4 py-6 md:px-8">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleFeedScroll}
+        className="flex-1 space-y-5 overflow-y-auto px-4 py-6 md:px-8"
+      >
         {/* Ссылка-рецепт: графики без точек пересчитываются по кнопке (#250) */}
         <RecipeBanner sessionId={sessionId} messages={messages} />
         {messages.length === 0 ? (
@@ -694,7 +738,13 @@ export default function ChatPanel({ sessionId }: Props) {
             )}
             {activeBrief && (
               <div className="mt-4">
-                <TableBriefCard brief={activeBrief} />
+                <TableBriefCard
+                  brief={briefPolling.brief ?? activeBrief}
+                  stalled={briefPolling.stalled}
+                  onRetry={database?.demo ? undefined : briefPolling.retry}
+                  onUpload={database?.demo ? undefined : briefPolling.upload}
+                  retryError={briefPolling.retryError}
+                />
               </div>
             )}
             <div className="mt-6 flex flex-col items-start gap-1">
@@ -1008,6 +1058,21 @@ export default function ChatPanel({ sessionId }: Props) {
           )
         )}
         <div ref={messagesEndRef} />
+      </div>
+        {showJumpDown && (
+          <button
+            type="button"
+            onClick={jumpToBottom}
+            title={t("chat.jumpToBottom")}
+            aria-label={t("chat.jumpToBottom")}
+            className="absolute bottom-3 left-1/2 z-10 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-graphite-700 bg-graphite-900/95 text-graphite-200 shadow-lg backdrop-blur transition hover:bg-graphite-800 hover:text-graphite-50"
+          >
+            <Icon name="chevronDown" size={18} />
+            {newBelow && streaming && (
+              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warn animate-pulse" />
+            )}
+          </button>
+        )}
       </div>
 
       {/* Поле ввода (как композер Claude Code) */}

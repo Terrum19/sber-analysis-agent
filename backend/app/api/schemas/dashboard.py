@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core.dashboards.models import DashboardSummary, DashboardTile
+from app.core.viz.tile_edit import TileEdit
 from app.models.chart_choice import ChartType
 
 __all__ = [
@@ -49,7 +50,13 @@ class DashboardUpdate(BaseModel):
 
 
 class TileSpecRequest(BaseModel):
-    """Смена вида плитки: её спека (с data.values) и новый вид."""
+    """Смена вида или правка плитки по её спеке (с data.values), без LLM.
+
+    chart_type — новый вид; edit — оси, сортировка, топ-N, фильтр, подписи
+    (F-21); reset — снять правку и вернуть то, что построил агент.
+    """
 
     spec: dict[str, Any]
-    chart_type: ChartType
+    chart_type: ChartType | None = None
+    edit: TileEdit | None = None
+    reset: bool = False

@@ -149,6 +149,11 @@ export interface SessionState {
   collapsedDatabases: Record<string, boolean>;
   /** К какой базе данных относится сессия (в т.ч. ещё пустая). */
   sessionDatabase: Record<string, string>;
+  /**
+   * Только что созданные и ещё пустые сессии: кнопка «новая сессия» переиспользует
+   * такую вместо создания новой на каждый клик. Метка снимается первым вопросом.
+   */
+  freshSessions: Record<string, true>;
   /** Активная таблица для каждой сессии. */
   sessionActiveTable: Record<string, string>;
   /** Сообщения и плитки сессий, открытых в этой вкладке. */
@@ -264,6 +269,7 @@ export const useSessionStore = create<SessionState>()(
       databases: [],
       collapsedDatabases: {},
       sessionDatabase: {},
+      freshSessions: {},
       sessionActiveTable: {},
       sessionCache: {},
       sessionTableCache: {},
@@ -338,8 +344,9 @@ export const useSessionStore = create<SessionState>()(
           };
         }),
       addMessage: (msg, sessionId) =>
-        set((s) =>
-          patchSession(s, sessionId, (snap) => ({
+        set((s) => {
+          const id = sessionId ?? s.sessionId;
+          const patch = patchSession(s, sessionId, (snap) => ({
             ...snap,
             messages: [
               ...snap.messages,
@@ -350,8 +357,13 @@ export const useSessionStore = create<SessionState>()(
                   msg.timestamp || new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
               },
             ],
-          })),
-        ),
+          }));
+          // В сессии появился ход: она больше не свежая, кнопка «новая сессия» её не переиспользует
+          if (!id || !s.freshSessions[id]) return patch;
+          const freshSessions = { ...s.freshSessions };
+          delete freshSessions[id];
+          return { ...patch, freshSessions };
+        }),
       removeMessage: (id, sessionId) =>
         set((s) =>
           patchSession(s, sessionId, (snap) => ({ ...snap, messages: snap.messages.filter((m) => m.id !== id) })),
@@ -535,6 +547,8 @@ export const useSessionStore = create<SessionState>()(
             sessionActiveTable: nextActiveTable,
             messages: nextMessages,
             tiles: nextTiles,
+            // Свежая сессия: пустая и ещё ни разу не использованная
+            freshSessions: { ...s.freshSessions, [sessionId]: true },
           };
         }),
       switchSessionTable: (sessionId, nextTable) => {
@@ -585,14 +599,20 @@ export const useSessionStore = create<SessionState>()(
       registerSession: (sessionId, title) => {
         const databaseId = get().sessionDatabase[sessionId];
         if (!databaseId) return;
-        set((s) => ({
-          databases: s.databases.map((d) =>
-            d.id !== databaseId || d.sessions.some((x) => x.id === sessionId)
-              ? d
-              : { ...d, sessions: [{ id: sessionId, title, created_at: Date.now() }, ...d.sessions] },
-          ),
-          collapsedDatabases: { ...s.collapsedDatabases, [databaseId]: false },
-        }));
+        set((s) => {
+          // Сессия попала в папку базы: она уже не свежая
+          const freshSessions = { ...s.freshSessions };
+          delete freshSessions[sessionId];
+          return {
+            databases: s.databases.map((d) =>
+              d.id !== databaseId || d.sessions.some((x) => x.id === sessionId)
+                ? d
+                : { ...d, sessions: [{ id: sessionId, title, created_at: Date.now() }, ...d.sessions] },
+            ),
+            collapsedDatabases: { ...s.collapsedDatabases, [databaseId]: false },
+            freshSessions,
+          };
+        });
       },
       renameSession: (sessionId, title) =>
         set((s) => ({
@@ -747,6 +767,7 @@ export const useSessionStore = create<SessionState>()(
         databases: state.databases.filter((d) => !d.demo && d.id !== "demo-sales-passport"),
         collapsedDatabases: state.collapsedDatabases,
         sessionDatabase: state.sessionDatabase,
+        freshSessions: state.freshSessions,
         sessionActiveTable: state.sessionActiveTable,
         sessionTableCache: state.sessionTableCache,
         usedIdeas: state.usedIdeas,

@@ -24,6 +24,8 @@ interface ArtifactState {
   /** Сохраняет плитку как артефакт и возвращает его id. */
   saveArtifact: (tile: DashboardTile, sessionId?: string, dashboardId?: string) => string;
   removeArtifactsBySessionIds: (sessionIds: string[]) => void;
+  /** Заменить плитку артефакта (правка графика, F-21). */
+  updateArtifactTile: (id: string, tile: DashboardTile) => void;
 }
 
 function artifactId(tile: DashboardTile): string {
@@ -49,6 +51,8 @@ export const useArtifactStore = create<ArtifactState>()(
         });
         return id;
       },
+      updateArtifactTile: (id, tile) =>
+        set((s) => (s.artifacts[id] ? { artifacts: { ...s.artifacts, [id]: { ...s.artifacts[id], tile } } } : {})),
       removeArtifactsBySessionIds: (sessionIds: string[]) => {
         const idSet = new Set(sessionIds);
         set((s) => {

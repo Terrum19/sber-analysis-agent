@@ -15,9 +15,19 @@ import { useStartSession } from "@/hooks/useStartSession";
 import { SIDEBAR_WIDTH, tabKey, useUiStore, type WorkspaceTab } from "@/store/uiStore";
 import { useT } from "@/i18n/useT";
 
-export default function WorkspaceShell({ tab, children }: { tab: WorkspaceTab; children: React.ReactNode }) {
+export default function WorkspaceShell({
+  tab,
+  chartType,
+  children,
+}: {
+  tab: WorkspaceTab;
+  /** Тип графика артефакта: по нему вкладка попадает в группу «Графики» или «Таблицы». */
+  chartType?: string;
+  children: React.ReactNode;
+}) {
   const t = useT();
   const openTab = useUiStore((s) => s.openTab);
+  const pruneDeadTabs = useUiStore((s) => s.pruneDeadTabs);
   const sidebarWidth = useUiStore((s) => s.sidebarWidth);
   const setSidebarWidth = useUiStore((s) => s.setSidebarWidth);
   const tableModalTarget = useUiStore((s) => s.tableModalTarget);
@@ -27,10 +37,15 @@ export default function WorkspaceShell({ tab, children }: { tab: WorkspaceTab; c
   const key = tabKey(tab);
   const title = "title" in tab ? tab.title : undefined;
 
+  // Безопасно вызывать многократно: убирает вкладки артефактов, которых уже нет в хранилище
   useEffect(() => {
-    openTab(tab);
+    pruneDeadTabs();
+  }, [pruneDeadTabs]);
+
+  useEffect(() => {
+    openTab(tab, { chartType });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, title, openTab]);
+  }, [key, title, chartType, openTab]);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-graphite-950 font-sans">

@@ -46,6 +46,12 @@ export { isKpiTile };
 
 const ReactECharts = dynamic(() => import("echarts-for-react"), { ssr: false });
 
+/** Правка по осям/фильтрам — у графиков построителя (есть колонки), не у KPI и таблиц. */
+function isEditableChart(tile: DashboardTileType): boolean {
+  const usermeta = tile.spec?.usermeta as { columns?: unknown } | undefined;
+  return Array.isArray(usermeta?.columns) && !isKpiTile(tile) && !["kpi", "table"].includes(chartTypeOf(tile));
+}
+
 interface Props {
   tile: DashboardTileType;
   isEditing?: boolean;
@@ -61,6 +67,8 @@ interface Props {
   onMenu?: (anchorRect: DOMRect) => void;
   /** Смена типа графика: anchorRect — координаты кнопки смены типа. */
   onChangeChartType?: (anchorRect: DOMRect) => void;
+  /** Правка графика (оси, сортировка, топ-N, фильтр): anchorRect — координаты кнопки. */
+  onEditChart?: (anchorRect: DOMRect) => void;
   /** Маленькое превью без осей и инсайта. */
   mini?: boolean;
   /** Компактная плитка в ленте чата: график/KPI + инсайт, без действий. */
@@ -263,6 +271,7 @@ export default function DashboardTile({
   onOpenChat,
   chatDeleted = false,
   onChangeChartType,
+  onEditChart,
   mini = false,
   preview = false,
   dense = false,
@@ -514,6 +523,23 @@ export default function DashboardTile({
               title={t("addTo.button")}
             >
               <Icon name="plus" size={13} />
+            </button>
+          )}
+          {onEditChart && isEditableChart(tile) && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditChart(e.currentTarget.getBoundingClientRect());
+              }}
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition hover:bg-graphite-800 hover:text-graphite-100 ${
+                (tile.spec?.usermeta as { edit?: unknown } | undefined)?.edit ? "text-graphite-100" : "text-graphite-400"
+              }`}
+              title={t("tileEdit.open")}
+              aria-label={t("tileEdit.open")}
+            >
+              <Icon name="sliders" size={13} />
             </button>
           )}
           {onChangeChartType && (

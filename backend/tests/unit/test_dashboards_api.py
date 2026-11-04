@@ -314,3 +314,19 @@ def test_hidden_tile_is_not_recalculated(client: TestClient, db: DuckDBManager) 
     listed = client.get("/api/dashboards").json()[0]
     assert listed["tiles_count"] == 0
     assert listed["origin_keys"] == []
+
+
+def test_tile_spec_applies_edit_and_reset(client: TestClient) -> None:
+    rows = [{"region": "msk", "revenue": 12.5}, {"region": "spb", "revenue": 4.0}]
+    spec = build_vega_spec("bar", data=rows)
+    edited = client.post(
+        "/api/dashboards/tile-spec", json={"spec": spec, "edit": {"top_n": 1, "title": "Топ"}}
+    )
+    assert edited.status_code == 200
+    assert edited.json()["title"] == "Топ"
+    assert edited.json()["usermeta"]["edit"]["top_n"] == 1
+    reset = client.post("/api/dashboards/tile-spec", json={"spec": edited.json(), "reset": True})
+    assert "edit" not in reset.json()["usermeta"]
+    assert "transform" not in reset.json()
+    bad = client.post("/api/dashboards/tile-spec", json={"spec": spec, "edit": {"top_n": 0}})
+    assert bad.status_code == 422

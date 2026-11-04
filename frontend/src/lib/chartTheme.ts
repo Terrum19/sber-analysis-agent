@@ -101,6 +101,25 @@ export function themeVegaSpec(spec: VegaSpec, colors: ChartColors): VegaSpec {
     }
   }
 
+  // Серии, окрашенные правкой (F-21): шкала с явными цветами — неокрашенным
+  // сериям вместо палитры по умолчанию ставим палитру темы, легенда та же
+  const painted = (spec.usermeta?.edit?.colors ?? null) as Record<string, string> | null;
+  const scale = encoding.color?.scale;
+  if (painted && Array.isArray(scale?.domain) && Array.isArray(scale?.range)) {
+    next.encoding = {
+      ...(next.encoding ?? encoding),
+      color: {
+        ...encoding.color,
+        scale: {
+          ...scale,
+          range: scale.domain.map(
+            (value: unknown, i: number) => painted[String(value)] ?? colors.series[i % colors.series.length],
+          ),
+        },
+      },
+    };
+  }
+
   const font = "system-ui, -apple-system, sans-serif";
   next.background = "transparent";
   next.config = {
@@ -263,6 +282,8 @@ export interface PresentOptions {
 export function presentVegaSpec(spec: VegaSpec, options: PresentOptions): VegaSpec {
   const { width, height, locale, colors, labels = true } = options;
   const { title: _title, ...rest } = spec;
+  // Правка пользователя (F-21): её сортировка, формат и топ-N важнее умолчаний
+  const edit = (spec.usermeta?.edit ?? {}) as { sort_by?: string; top_n?: number; number_format?: string };
   const next: VegaSpec = { ...rest };
   const encoding: Record<string, any> = { ...(spec.encoding ?? {}) };
   for (const channel of ["x", "y", "color", "size", "theta"]) {
@@ -271,7 +292,7 @@ export function presentVegaSpec(spec: VegaSpec, options: PresentOptions): VegaSp
   // Оси значений — компактные числа
   for (const channel of ["x", "y"]) {
     const def = encoding[channel];
-    if (def?.type === "quantitative" && def.axis !== null && !def.axis?.labelExpr) {
+    if (def?.type === "quantitative" && def.axis !== null && !def.axis?.labelExpr && !def.axis?.format) {
       encoding[channel] = { ...def, axis: { ...def.axis, labelExpr: compactExpr("datum.value", locale) } };
     }
   }
@@ -286,7 +307,7 @@ export function presentVegaSpec(spec: VegaSpec, options: PresentOptions): VegaSp
     x?.type === "nominal" && y?.type === "quantitative" && (!encoding.color?.field || encoding.color.field === x.field);
   if (categorical && rows.length > 0) {
     const categories = Array.from(new Set(rows.map((row) => row[x.field])));
-    const count = categories.length;
+    const count = edit.top_n ? Math.min(categories.length, edit.top_n) : categories.length;
     // Подписи значений — только когда на категорию хватает места по высоте
     const labelled = labels && count <= MAX_LABELLED_BARS && height / count >= MIN_LABELLED_STEP;
     const thickness = Math.max(4, Math.min(MAX_BAR, Math.floor((height / count) * 0.62)));
@@ -295,7 +316,11 @@ export function presentVegaSpec(spec: VegaSpec, options: PresentOptions): VegaSp
       transform.push({ aggregate: [{ op: y.aggregate, field: y.field, as: y.field }], groupby: [x.field] });
     }
     if (labelled) {
-      transform.push({ calculate: compactExpr(`datum[${JSON.stringify(y.field)}]`, locale), as: "__label" });
+      const datum = `datum[${JSON.stringify(y.field)}]`;
+      const label = edit.number_format
+        ? `format(${datum}, ${JSON.stringify(edit.number_format)})`
+        : compactExpr(datum, locale);
+      transform.push({ calculate: label, as: "__label" });
     }
     const value = withoutAggregate(y);
     const tooltip = Array.isArray(encoding.tooltip) ? encoding.tooltip.map(withoutAggregate) : encoding.tooltip;
@@ -311,7 +336,7 @@ export function presentVegaSpec(spec: VegaSpec, options: PresentOptions): VegaSp
         y: {
           ...x,
           title: null,
-          sort: looksOrdered(categories) ? null : "-x",
+          sort: edit.sort_by ? x.sort : looksOrdered(categories) ? null : "-x",
           scale: { ...x.scale, paddingInner: BAND_PADDING, paddingOuter: BAND_PADDING / 2 },
           // Не влезающие подписи категорий скрываются, а не наезжают друг на друга
           axis: { ...x.axis, labelLimit: Math.round(width * 0.4), domain: false, labelOverlap: "greedy" },

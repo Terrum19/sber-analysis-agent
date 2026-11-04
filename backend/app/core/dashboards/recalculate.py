@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from app.core.dashboards.models import Dashboard
 from app.core.dashboards.store import DashboardStore, snapshot_records
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.viz.tile_edit import TileEdit, apply_edit, edit_of
 from app.core.viz.vega_spec_builder import (
     SPEC_ROW_LIMIT,
     build_vega_spec,
@@ -18,8 +19,20 @@ class Recalculated:
     stale_tiles: set[str] = field(default_factory=set)
 
 
+def agent_choice(spec: dict) -> dict:
+    """Оси и заголовок, как их выбрал агент: до первой правки — текущие."""
+    usermeta = spec.get("usermeta") or {}
+    if isinstance(usermeta.get("agent"), dict):
+        return usermeta["agent"]
+    title = spec.get("title")
+    return {
+        **{role: usermeta[role] for role in ("x", "y", "color") if usermeta.get(role)},
+        **({"title": title} if isinstance(title, str) else {}),
+    }
+
+
 def rebuild_spec(spec: dict, result_table: str | None, records: list[dict]) -> dict:
-    """Та же спека (тип графика, подписи, заголовок) по новым строкам результата."""
+    """Та же спека (тип графика, подписи, заголовок, правка) по новым строкам результата."""
     usermeta = spec.get("usermeta")
     if not usermeta:
         return {**spec, "data": {"values": snapshot_records(records)}}
@@ -28,21 +41,44 @@ def rebuild_spec(spec: dict, result_table: str | None, records: list[dict]) -> d
         for column in usermeta.get("columns") or []
         if column.get("field") and column.get("title")
     }
-    title = spec.get("title")
+    edit = edit_of(spec)
+    agent = agent_choice(spec)
+    picks = {**agent, **(edit.picks() if edit else {})}
     target_type = usermeta.get("requested_type") or usermeta.get("chart_type") or "bar"
     is_matrix = bool(records and detect_wide_matrix(records, infer_field_types(records)))
-    x = None if is_matrix else usermeta.get("x")
-    y = None if is_matrix else usermeta.get("y")
-    color = None if is_matrix else usermeta.get("color")
-    return build_vega_spec(
+    rebuilt = build_vega_spec(
         target_type,
         result_table=result_table,
         data=records,
         titles=titles,
-        title=title if isinstance(title, str) else None,
-        x=x,
-        y=y,
-        color=color,
+        title=agent.get("title"),
+        x=None if is_matrix else picks.get("x"),
+        y=None if is_matrix else picks.get("y"),
+        color=None if is_matrix else picks.get("color"),
+    )
+    if edit is None:
+        return rebuilt
+    rebuilt["usermeta"]["agent"] = agent
+    return apply_edit(rebuilt, edit)
+
+
+def spec_records(spec: dict) -> list[dict]:
+    data = spec.get("data")
+    records = data.get("values") if isinstance(data, dict) else None
+    return records if isinstance(records, list) else []
+
+
+def edit_spec(spec: dict, edit: TileEdit | None) -> dict:
+    """Правка плитки по её же строкам без LLM; edit=None — «Сбросить» к спеке агента."""
+    usermeta = spec.get("usermeta")
+    if not usermeta:
+        return spec
+    meta = {**usermeta, "agent": agent_choice(spec)}
+    meta.pop("edit", None)
+    if edit is not None and edit.model_dump(exclude_none=True, exclude_defaults=True):
+        meta["edit"] = edit.model_dump(mode="json")
+    return rebuild_spec(
+        {**spec, "usermeta": meta}, usermeta.get("result_table"), spec_records(spec)
     )
 
 
@@ -54,12 +90,10 @@ def respec(spec: dict, chart_type: str) -> dict:
     usermeta = spec.get("usermeta")
     if not usermeta:
         return spec
-    data = spec.get("data")
-    records = data.get("values") if isinstance(data, dict) else None
     return rebuild_spec(
         {**spec, "usermeta": {**usermeta, "requested_type": chart_type}},
         usermeta.get("result_table"),
-        records if isinstance(records, list) else [],
+        spec_records(spec),
     )
 
 

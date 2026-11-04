@@ -17,6 +17,7 @@ const PATHS = {
   refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
   download: "M12 4v11m0 0-4-4m4 4 4-4M4 19h16",
   pencil: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
+  sliders: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   panelRight: "M4 5h16v14H4zM15 5v14",
   book: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10",
   sparkle: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",

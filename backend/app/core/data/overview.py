@@ -335,8 +335,12 @@ def cached_summary(db, table: str) -> str | None:
     return saved[0] if saved[1] == fingerprint(prompt) else None
 
 
-async def describe_dataset(db, table: str, llm: LLMClient | None = None) -> str:
+async def describe_dataset(
+    db, table: str, llm: LLMClient | None = None, force: bool = False
+) -> str:
     """Описание таблицы «что передо мной»: из паспорта, LLM — только если промпт изменился.
+
+    force — построить заново и по тому же паспорту («Описать заново»).
 
     Вместе с описанием сохраняется название таблицы от LLM. Пустое описание
     не сохраняется. Ошибка LLM пробрасывается, сохранённое описание остаётся
@@ -346,7 +350,7 @@ async def describe_dataset(db, table: str, llm: LLMClient | None = None) -> str:
     prompt = build_prompt(passport(db, table), memory.load_enrichment(table))
     key = fingerprint(prompt)
     saved = memory.load_summary(table)
-    if saved is not None and saved[1] == key:
+    if saved is not None and saved[1] == key and not force:
         return saved[0]
     llm = llm or LLMClient()
     try:

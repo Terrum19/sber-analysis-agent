@@ -34,6 +34,8 @@ import InsightsView from "@/components/insights/InsightsView";
 import { buildInsights } from "@/lib/insights";
 import { translate } from "@/i18n/useT";
 import ChartTypePicker from "@/components/canvas/ChartTypePicker";
+import TileEditPanel from "@/components/canvas/TileEditPanel";
+import { useTileEdit } from "@/hooks/useTileEdit";
 import ItemActionMenu from "@/components/layout/ItemActionMenu";
 import { useChartTypeChange } from "@/hooks/useChartTypeChange";
 import { useOpenArtifact } from "@/hooks/useOpenArtifact";
@@ -240,6 +242,16 @@ export default function Canvas({ sessionId }: Props) {
       setSaveState("error", err);
     }
   }
+
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy: editBusy } = useTileEdit({
+    dashboardId: dashboardId,
+    tiles: displayTiles,
+    onTilesChange: (nextTiles) => writeTiles(nextTiles),
+    onNotify: (msg) => {
+      setSaveStatus(msg);
+      setTimeout(() => setSaveStatus(null), 3500);
+    },
+  });
 
   const {
     pickerState,
@@ -736,6 +748,7 @@ export default function Canvas({ sessionId }: Props) {
                           onOpen={() => openArtifact(tile, sessionId, dashboardId ?? undefined)}
                           onElaborate={(selection) => handleElaborate(tile, selection)}
                           onChangeChartType={(rect) => openPicker(i, rect)}
+                          onEditChart={(rect) => openEdit(i, rect)}
                           onMenu={(rect) => setMenu({ index: i, rect })}
                           onAddToDashboards={() => setAddTo(tile)}
                         />
@@ -792,6 +805,7 @@ export default function Canvas({ sessionId }: Props) {
                         onElaborate={(selection) => handleElaborate(tile, selection)}
                         onAddToDashboards={() => setAddTo(tile)}
                         onChangeChartType={(rect) => openPicker(origIdx, rect)}
+                        onEditChart={(rect) => openEdit(origIdx, rect)}
                       />
                     </div>
                   );
@@ -830,6 +844,18 @@ export default function Canvas({ sessionId }: Props) {
       )}
 
       {/* Поповер выбора типа графика */}
+      {editState && displayTiles[editState.tileIndex] && (
+        <TileEditPanel
+          key={editState.tileIndex}
+          tile={displayTiles[editState.tileIndex]}
+          anchorRect={editState.anchorRect}
+          busy={editBusy}
+          onApply={(edit) => void applyEdit(editState.tileIndex, { edit })}
+          onReset={() => void applyEdit(editState.tileIndex, { reset: true })}
+          onPreview={(edit) => previewEdit(editState.tileIndex, edit)}
+          onClose={closeEdit}
+        />
+      )}
       {pickerState && displayTiles[pickerState.tileIndex] && (
         <ChartTypePicker
           anchorRect={pickerState.anchorRect}

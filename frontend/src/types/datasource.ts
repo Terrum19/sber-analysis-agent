@@ -7,6 +7,51 @@ export type DbKind = "postgres" | "clickhouse";
 
 export type DescriptionStatus = "none" | "pending" | "ready" | "failed";
 
+/** Этап фонового описания таблицы: в очереди → колонки из документа → описание таблицы → готово. */
+export type DescribeStage = "queued" | "columns" | "summary" | "done";
+
+export interface StageTokens {
+  prompt_tokens: number;
+  /** Пока live — оценка по пришедшим кускам ответа модели. */
+  completion_tokens: number;
+  /** Вызов модели на этом этапе ещё идёт. */
+  live: boolean;
+}
+
+/**
+ * Что не удалось: unavailable — модель недоступна, unparsed — модель не разобрала
+ * документ по columns колонкам, error — иной сбой.
+ */
+export interface DescribeError {
+  stage: "columns" | "summary";
+  reason: "unavailable" | "unparsed" | "error";
+  columns?: number | null;
+}
+
+/** Ход фонового описания таблицы (#285). */
+export interface DescribeProgress {
+  stage: DescribeStage;
+  /** Сколько идёт текущий этап на момент ответа. */
+  elapsed_ms: number;
+  /** От подключения (или повтора) до конца описания; пока идёт — до момента ответа. */
+  total_ms: number;
+  /** Сколько длились законченные этапы. */
+  stage_ms: Partial<Record<"columns" | "summary", number>>;
+  /** Колонки, обработанные переносом описания; 0 из 0 — перенос не начинался. */
+  columns_done: number;
+  columns_total: number;
+  /** Токены по этапам columns и summary: пока модель пишет — живая оценка, в конце — точные. */
+  tokens: Partial<Record<"columns" | "summary", StageTokens>>;
+  error?: DescribeError | null;
+}
+
+/** Название и описание колонки, перенесённые в паспорт. */
+export interface ColumnNote {
+  column: string;
+  title?: string | null;
+  description?: string | null;
+}
+
 /** Сводка паспорта таблицы для карточки (TableBrief). */
 export interface TableBrief {
   /** Имя таблицы в DuckDB: для SQL и запросов к API. */
@@ -30,6 +75,12 @@ export interface TableBrief {
   metrics?: string[];
   /** Подсказки к первому вопросу по колонкам таблицы. */
   suggested_questions?: string[];
+  /** Сколько колонок каждого вида: numeric, identifier, temporal, text, bool, other. */
+  column_kinds?: Record<string, number>;
+  /** Колонки, у которых уже есть название или описание из документа. */
+  column_notes?: ColumnNote[];
+  /** Ход фонового описания; нет — с перезапуска бэкенда таблицу не описывали. */
+  progress?: DescribeProgress | null;
 }
 
 export interface Datasource {
