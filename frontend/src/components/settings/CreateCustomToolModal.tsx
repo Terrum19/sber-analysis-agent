@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createCustomToolApi, testCustomToolApi } from "@/api/client";
+import CodeEditor from "@/components/ui/CodeEditor";
 import Icon from "@/components/ui/Icon";
 import { useT } from "@/i18n/useT";
 import type {
@@ -532,12 +533,11 @@ export default function CreateCustomToolModal({
                 </div>
               </div>
 
-              <textarea
+              <CodeEditor
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-                rows={6}
-                className="w-full rounded-lg border border-graphite-700 bg-graphite-950 p-2.5 font-mono text-xs text-graphite-50 placeholder-graphite-500 outline-none focus:border-graphite-400"
-                required
+                onChange={setCode}
+                language={implType}
+                minHeight="150px"
               />
               <span className="text-[10.5px] text-graphite-400 mt-1 block">
                 {implType === "sql" ? t("tools.codeSqlHint") : t("tools.codePyHint")}
