@@ -104,6 +104,11 @@ def infer_field_types(data: list[dict]) -> dict[str, str]:
     return {column: infer_field_type([record.get(column) for record in data]) for column in columns}
 
 
+def is_constant(records: list[dict], column: str) -> bool:
+    """Одно значение колонки во всех строках; у одной строки — не константа."""
+    return len(records) > 1 and len({repr(record.get(column)) for record in records}) == 1
+
+
 def ordered_column(types: dict[str, str]) -> str | None:
     temporal = [column for column, kind in types.items() if kind == "temporal"]
     if temporal:
@@ -407,6 +412,8 @@ class _Columns:
 
     picked — колонки, названные явно (x, y, color). Если названа хоть одна,
     разбивка цветом — только по color: без него график одной серией.
+    Колонка с одним значением во всех строках (basis у lag_correlation) не
+    категория и не серия: ось из одного столбца ничего не сравнивает.
     """
 
     def __init__(
@@ -423,8 +430,9 @@ class _Columns:
         self.distinct = distinct or {}
         self.data = data or []
         self.numeric = [column for column, kind in types.items() if kind == "quantitative"]
-        self.temporal = [column for column, kind in types.items() if kind == "temporal"]
-        self.nominal = [column for column, kind in types.items() if kind == "nominal"]
+        varied = [column for column in types if not is_constant(self.data, column)]
+        self.temporal = [column for column in varied if types[column] == "temporal"]
+        self.nominal = [column for column in varied if types[column] == "nominal"]
 
     def is_axis_candidate(self, column: str | None) -> bool:
         return is_heatmap_axis(self.data, self.types, column)

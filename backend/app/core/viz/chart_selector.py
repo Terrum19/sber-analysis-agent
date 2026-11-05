@@ -14,6 +14,7 @@ from app.core.viz.vega_spec_builder import (
     heatmap_axis_candidates,
     heatmap_metric_candidate,
     infer_field_types,
+    is_constant,
     is_heatmap_axis,
     ordered_column,
 )
@@ -41,8 +42,10 @@ def fits(
         return chart_type in ("heatmap", "table")
     numeric = [column for column, kind in types.items() if kind == "quantitative"]
     categories = [
-        *[column for column, kind in types.items() if kind == "nominal"],
-        *[column for column, kind in types.items() if kind == "temporal"],
+        column
+        for kind in ("nominal", "temporal")
+        for column, column_kind in types.items()
+        if column_kind == kind and not is_constant(records, column)
     ]
     if chart_type in ("line", "area"):
         return len(records) >= MIN_LINE_POINTS and ordered_column(types) is not None
