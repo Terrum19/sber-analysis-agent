@@ -364,6 +364,9 @@ export default function TourController({ tab }: { tab: WorkspaceTab }) {
         <Spotlight
           {...common}
           targets={["^run-progress>tokens-turn", "^run-progress"]}
+          prefer="right"
+          gap={56}
+          pinned
           eyebrow={t("tour.tokens.eyebrow")}
           title={t("tour.tokens.title")}
           body={

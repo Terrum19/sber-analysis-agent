@@ -116,6 +116,8 @@ export interface SpotlightProps {
   dim?: boolean;
   /** Дополнительные слои поверх затемнения (маркеры на кнопках). */
   overlay?: ReactNode;
+  /** Карточка встаёт один раз и не следует за целью, которая растёт или едет при прокрутке. */
+  pinned?: boolean;
 }
 
 export default function Spotlight({
@@ -134,12 +136,15 @@ export default function Spotlight({
   clickCue,
   dim = true,
   overlay,
+  pinned = false,
 }: SpotlightProps) {
   const box = useTargetBox(targets);
   const found = box !== null;
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: width, h: 180 });
   const [vp, setVp] = useState({ w: 1280, h: 800 });
+  const measured = useRef(false);
+  const pin = useRef<{ key: string; left: number; top: number; side: Side } | null>(null);
 
   const seen = useRef(false);
   useEffect(() => {
@@ -154,7 +159,10 @@ export default function Spotlight({
   useLayoutEffect(() => {
     const measure = () => {
       setVp({ w: window.innerWidth, h: window.innerHeight });
-      if (card.current) setSize({ w: card.current.offsetWidth, h: card.current.offsetHeight });
+      if (card.current) {
+        measured.current = true;
+        setSize({ w: card.current.offsetWidth, h: card.current.offsetHeight });
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -196,7 +204,9 @@ export default function Spotlight({
   if (!box || typeof document === "undefined") return null;
 
   const hole = { x: box.x - PAD, y: box.y - PAD, w: box.w + PAD * 2, h: box.h + PAD * 2 };
-  const side = pickSide(hole, size, vp.w, vp.h, prefer);
+  const pinKey = `${stepKey}|${vp.w}x${vp.h}`;
+  const kept = pinned && pin.current?.key === pinKey ? pin.current : null;
+  let side = kept?.side ?? pickSide(hole, size, vp.w, vp.h, prefer);
   let left: number;
   let top: number;
   if (side === "bottom" || side === "top") {
@@ -213,6 +223,8 @@ export default function Spotlight({
   if (dock && top + size.h > dock.top - MARGIN && left < dock.right + MARGIN) {
     left = clamp(dock.right + MARGIN, MARGIN, vp.w - size.w - MARGIN);
   }
+  if (kept) ({ left, top, side } = kept);
+  else if (pinned && measured.current) pin.current = { key: pinKey, left, top, side };
 
   const nub = 12;
   const nubStyle: React.CSSProperties =
