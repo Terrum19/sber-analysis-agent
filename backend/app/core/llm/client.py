@@ -57,6 +57,10 @@ def _validation_retries() -> AsyncRetrying:
     )
 
 
+class LLMStreamStalled(TimeoutError):
+    """Модель начала отвечать и замолчала дольше LLM_STREAM_STALL_S."""
+
+
 def _is_fatal(exc: Exception) -> bool:
     """Ошибка, которую не исправит ни повтор, ни другой формат запроса.
 
@@ -250,7 +254,12 @@ class LLMClient:
         считает хук ответа.
         """
         if settings.llm_stream_calls and current_usage() is not None:
-            return "".join([delta async for delta in self._stream(system, user, kwargs)])
+            # Ответ ещё никому не показан, поэтому зависший вызов можно просто повторить
+            try:
+                return "".join([delta async for delta in self._stream(system, user, kwargs)])
+            except LLMStreamStalled:
+                logger.warning("LLM %s: стрим завис, повторяем вызов", self.model)
+                return "".join([delta async for delta in self._stream(system, user, kwargs)])
         logger.debug(
             ">>> complete() system=%r user=%r kwargs=%s",
             system,
@@ -302,7 +311,8 @@ class LLMClient:
     async def _stream(self, system: str, user: str, kwargs: dict[str, Any]) -> AsyncIterator[str]:
         """Ответ стримом (stream=True): куски текста, а куски текста и рассуждений — в токены хода.
 
-        Срок — как у complete(), на весь ответ. usage приходит последним
+        Срок — как у complete(), на весь ответ; кроме него — сторож тишины
+        (LLM_STREAM_STALL_S) после первого куска. usage приходит последним
         чанком (stream_options.include_usage): оценку места хода по кускам
         он заменяет точными числами и идёт в проверку обрезки промпта.
         """
@@ -327,7 +337,17 @@ class LLMClient:
                     **kwargs,
                 )
                 async with stream:
-                    async for chunk in stream:
+                    chunks = aiter(stream)
+                    stall_s = settings.llm_stream_stall_s
+                    deadline: float | None = None
+                    while True:
+                        wait = None if deadline is None else max(deadline - time.perf_counter(), 0)
+                        try:
+                            chunk = await asyncio.wait_for(anext(chunks), wait)
+                        except StopAsyncIteration:
+                            break
+                        except TimeoutError as stalled:
+                            raise LLMStreamStalled(f"стрим молчит дольше {stall_s} с") from stalled
                         usage = chunk.usage or usage
                         if not chunk.choices:
                             continue
@@ -337,6 +357,8 @@ class LLMClient:
                         thinking = getattr(delta, "reasoning", None) or getattr(
                             delta, "reasoning_content", None
                         )
+                        if (delta.content or thinking) and stall_s > 0:
+                            deadline = time.perf_counter() + stall_s
                         if (delta.content or thinking) and call is not None:
                             call.tick()
                         if not delta.content:

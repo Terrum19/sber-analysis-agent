@@ -4,9 +4,11 @@ import asyncio
 import json
 
 import httpx
+import pytest
 from openai import AsyncOpenAI
 
-from app.core.llm.client import LLMClient
+from app.config import settings
+from app.core.llm.client import LLMClient, LLMStreamStalled
 from app.core.llm.usage import llm_scope, track_usage
 
 
@@ -193,3 +195,70 @@ async def test_stream_calls_off_sends_one_response(monkeypatch) -> None:
     assert "stream" not in json.loads(requests[0].content)
     assert usage.as_event()["total_tokens"] == 42
     assert sent[-1]["data"]["key"] == "planning" and not sent[-1]["data"]["live"]
+
+
+def stalling_client(monkeypatch, bodies: list, stall_s: float = 0.05) -> tuple[LLMClient, list]:
+    """Клиент, у которого каждый запрос отдаёт следующий стрим из bodies."""
+    monkeypatch.setattr(settings, "llm_stream_stall_s", stall_s)
+    requests: list[httpx.Request] = []
+    queue = iter(bodies)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, content=next(queue)()
+        )
+
+    llm = object.__new__(LLMClient)
+    llm._client = AsyncOpenAI(
+        base_url="http://llm.test/v1",
+        api_key="k",
+        max_retries=0,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    llm.model, llm.last_prompt_tokens = "m", None
+    return llm, requests
+
+
+async def hangs_after_first_chunk():
+    yield delta("начало")
+    await asyncio.Event().wait()
+
+
+async def answers():
+    yield delta("ответ")
+    yield b"data: [DONE]\n\n"
+
+
+async def test_silent_stream_is_cut_off(monkeypatch) -> None:
+    """Модель замолчала посреди ответа: ошибка, а не ожидание до общего таймаута."""
+    llm, _ = stalling_client(monkeypatch, [hangs_after_first_chunk])
+    with pytest.raises(LLMStreamStalled):
+        [piece async for piece in llm.complete_stream("s", "u")]
+
+
+async def test_complete_retries_stalled_call_once(monkeypatch) -> None:
+    llm, requests = stalling_client(monkeypatch, [hangs_after_first_chunk, answers])
+    track_usage()
+    assert await llm.complete("s", "u") == "ответ"
+    assert len(requests) == 2
+
+
+async def test_complete_gives_up_after_second_stall(monkeypatch) -> None:
+    llm, requests = stalling_client(monkeypatch, [hangs_after_first_chunk, hangs_after_first_chunk])
+    track_usage()
+    with pytest.raises(LLMStreamStalled):
+        await llm.complete("s", "u")
+    assert len(requests) == 2
+
+
+async def test_long_wait_before_first_chunk_is_not_a_stall(monkeypatch) -> None:
+    """Локальная модель долго читает промпт: это не зависание."""
+
+    async def slow_start():
+        await asyncio.sleep(0.2)
+        yield delta("ответ")
+        yield b"data: [DONE]\n\n"
+
+    llm, _ = stalling_client(monkeypatch, [slow_start])
+    assert [piece async for piece in llm.complete_stream("s", "u")] == ["ответ"]
