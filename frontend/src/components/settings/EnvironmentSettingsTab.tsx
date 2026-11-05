@@ -35,6 +35,14 @@ export default function EnvironmentSettingsTab() {
   const [llmSavedNotice, setLlmSavedNotice] = useState(false);
   const [llmError, setLlmError] = useState<string | null>(null);
 
+  // Embedding model state
+  const [editingEmbed, setEditingEmbed] = useState(false);
+  const [embedModel, setEmbedModel] = useState("");
+  const [embedBaseUrl, setEmbedBaseUrl] = useState("");
+  const [savingEmbed, setSavingEmbed] = useState(false);
+  const [embedSavedNotice, setEmbedSavedNotice] = useState(false);
+  const [embedError, setEmbedError] = useState<string | null>(null);
+
   const [pinging, setPinging] = useState(false);
   const [pingResult, setPingResult] = useState<PingLLMResponse | null>(null);
 
@@ -62,6 +70,8 @@ export default function EnvironmentSettingsTab() {
       setLlmBaseUrl(data.llm.base_url);
       setLlmModel(data.llm.model);
       setLlmNumCtx(data.llm.num_ctx);
+      setEmbedModel(data.embeddings.model);
+      setEmbedBaseUrl(data.embeddings.base_url);
     } catch (err: any) {
       setSystemError(err.detail || err.message || "Ошибка загрузки статуса системы");
     } finally {
@@ -107,6 +117,41 @@ export default function EnvironmentSettingsTab() {
     }
     setEditingLlm(false);
     setLlmError(null);
+  }
+
+  async function handleSaveEmbed() {
+    setSavingEmbed(true);
+    setEmbedError(null);
+    try {
+      const res = await updateRuntimeConfigApi({
+        embed_model: embedModel.trim(),
+        embed_base_url: embedBaseUrl.trim(),
+      });
+      if (systemStatus) {
+        setSystemStatus({
+          ...systemStatus,
+          embeddings: { model: res.embed_model, base_url: res.embed_base_url },
+        });
+      }
+      setEmbedModel(res.embed_model);
+      setEmbedBaseUrl(res.embed_base_url);
+      setEditingEmbed(false);
+      setEmbedSavedNotice(true);
+      setTimeout(() => setEmbedSavedNotice(false), 2500);
+    } catch (err: any) {
+      setEmbedError(err.detail || err.message || "Ошибка сохранения параметров эмбеддингов");
+    } finally {
+      setSavingEmbed(false);
+    }
+  }
+
+  function handleCancelEditEmbed() {
+    if (systemStatus) {
+      setEmbedModel(systemStatus.embeddings.model);
+      setEmbedBaseUrl(systemStatus.embeddings.base_url);
+    }
+    setEditingEmbed(false);
+    setEmbedError(null);
   }
 
   async function handlePingLlm() {
@@ -388,6 +433,124 @@ export default function EnvironmentSettingsTab() {
                     )}
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* Карточка: Модель эмбеддингов */}
+          <div className="rounded-xl border border-graphite-800 bg-graphite-950/60 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-graphite-800 text-graphite-200 border border-graphite-700">
+                  <Icon name="search" size={14} />
+                </span>
+                <div>
+                  <h4 className="font-semibold text-xs text-graphite-100">
+                    {t("system.embeddings")}
+                  </h4>
+                  <span className="text-[11px] text-graphite-400 font-mono">
+                    {systemStatus?.embeddings.model || t("system.embeddingsOff")}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {embedSavedNotice && (
+                  <span className="inline-flex items-center gap-1 text-good text-xs font-medium bg-good/10 border border-good/30 rounded-md px-2 py-0.5 animate-fadeIn">
+                    <Icon name="check" size={13} />
+                    {t("system.saved")}
+                  </span>
+                )}
+
+                {!editingEmbed && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingEmbed(true)}
+                    className="flex items-center gap-1.5 rounded-lg border border-graphite-700 bg-graphite-800 px-3 py-1.5 text-xs font-medium text-graphite-200 hover:bg-graphite-750 hover:text-white transition active:scale-[0.98]"
+                  >
+                    <Icon name="pencil" size={13} />
+                    <span>{t("system.configureLlm")}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {editingEmbed ? (
+              <div className="space-y-3 pt-3 border-t border-graphite-850">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-graphite-300">
+                    {t("system.embedModel")}
+                  </label>
+                  <input
+                    type="text"
+                    value={embedModel}
+                    onChange={(e) => setEmbedModel(e.target.value)}
+                    placeholder="bge-m3"
+                    className="w-full rounded-lg border border-graphite-800 bg-graphite-950 px-3 py-1.5 text-xs font-mono text-graphite-100 placeholder-graphite-500 outline-none focus:border-graphite-500"
+                  />
+                  <p className="text-[11px] text-graphite-500">{t("system.embedModelHint")}</p>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-graphite-300">
+                    {t("system.embedBaseUrl")}
+                  </label>
+                  <input
+                    type="text"
+                    value={embedBaseUrl}
+                    onChange={(e) => setEmbedBaseUrl(e.target.value)}
+                    placeholder={systemStatus?.llm.base_url || "http://localhost:11434/v1"}
+                    className="w-full rounded-lg border border-graphite-800 bg-graphite-950 px-3 py-1.5 text-xs font-mono text-graphite-100 placeholder-graphite-500 outline-none focus:border-graphite-500"
+                  />
+                  <p className="text-[11px] text-graphite-500">{t("system.embedBaseUrlHint")}</p>
+                </div>
+
+                {embedError && (
+                  <div className="rounded-lg border border-bad/30 bg-bad/10 p-2 text-xs text-bad">
+                    {embedError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-graphite-850">
+                  <button
+                    type="button"
+                    onClick={handleCancelEditEmbed}
+                    disabled={savingEmbed}
+                    className="rounded-lg border border-graphite-750 bg-transparent px-3 py-1.5 text-xs font-medium text-graphite-300 hover:bg-graphite-800 hover:text-graphite-100 transition disabled:opacity-50"
+                  >
+                    {t("system.cancelEdit")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveEmbed}
+                    disabled={savingEmbed}
+                    className="flex items-center gap-1.5 rounded-lg bg-graphite-100 px-3.5 py-1.5 text-xs font-semibold text-graphite-950 hover:bg-white transition disabled:opacity-50 shadow-sm"
+                  >
+                    {savingEmbed ? (
+                      <span>Сохранение...</span>
+                    ) : (
+                      <>
+                        <Icon name="check" size={13} />
+                        <span>{t("system.saveLlm")}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2 text-xs pt-1 border-t border-graphite-850">
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-graphite-400">{t("system.activeEmbedModel")}</span>
+                  <span className="font-mono font-medium text-graphite-200">
+                    {systemStatus?.embeddings.model || t("system.embeddingsOff")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1 border-t border-graphite-850">
+                  <span className="text-graphite-400">{t("system.embedServer")}</span>
+                  <span className="font-mono text-graphite-200">
+                    {systemStatus?.embeddings.base_url || t("system.embedSameServer")}
+                  </span>
+                </div>
               </div>
             )}
           </div>

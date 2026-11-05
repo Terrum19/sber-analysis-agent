@@ -1,3 +1,53 @@
+2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
+
+	Модель эмбеддингов и её сервер — в расширенных настройках.
+	* backend/app/core/system/store.py (get_embed_settings, set_embed_settings):
+	Новые.  Имя модели и адрес сервера эмбеддингов в SQLite, применяются к
+	settings сразу и при старте (apply_to_runtime).  Пустая модель — эмбеддинги
+	выключены, пустой адрес — сервер LLM.
+	* backend/app/core/data/table_vectors.py (reset_failures): Новая.  Смена
+	модели или адреса забывает прежний сбой сервера.
+	* backend/app/api/routes/system.py, backend/app/api/schemas/system.py:
+	embed_model, embed_base_url в /runtime-config; embeddings в /status.
+	* frontend/src/components/settings/EnvironmentSettingsTab.tsx: Карточка
+	«Модель эмбеддингов».
+	* frontend/src/api/client.ts, frontend/src/types/tools.ts,
+	frontend/src/i18n/dictionary.ts: Типы, заглушки, подписи.
+	* backend/tests/unit/test_system_settings_store.py,
+	backend/tests/unit/test_system_api.py: Тесты того же.
+
+2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
+
+	Отбор колонок для планировщика по смыслу вопроса — эмбеддинги (#108).
+	* backend/app/core/data/table_vectors.py (column_similarity, column_text):
+	Новые.  Близость вопроса к колонкам таблицы; вектор колонки — по имени,
+	названию, описанию и частым значениям, в _meta.column_vector по отпечатку
+	текста.  Запросы батчами по COLUMN_BATCH.  Кодовые имена без названия и
+	описания (Q1A) и таблицы шире COLUMN_VECTORS_MAX не считаются.  Вектор
+	вопроса запоминается: выбор таблицы и колонок спрашивают его один раз.
+	Ход не ждёт расчёта: берёт готовые векторы, недостающие считает фоном
+	(prepare_columns), вектор вопроса — не дольше ASK_TIMEOUT_S; wait=True
+	ждёт.  Сбой колонок — свой _columns_down_until, выбор таблицы не затронут.
+	(prepare_tables): Новая.  Векторы колонок заранее, после описания таблиц.
+	* backend/app/api/routes/datasources.py (_describe_tables): Вызывает
+	prepare_tables после описания.
+	* scripts/eval.py (main): semantic_column_wait = True, отбор не зависит от тайминга.
+	* backend/app/core/data/semantic_select.py (rank_columns, select_columns)
+	(describe_other_columns): Параметр similarity.  Названные в вопросе колонки
+	первыми, остальные — RRF слов и смысла; тип колонки только разводит равные
+	баллы.  Без similarity порядок прежний.
+	* backend/app/core/agent/planner.py (StepPlanner.plan): similarity из
+	context["column_similarity"].
+	* backend/app/core/agent/orchestrator.py (_rank_columns_by_meaning): Новая.
+	Кладёт близость колонок в контекст перед планом.
+	* backend/app/config.py (semantic_column_embeddings, semantic_column_wait):
+	Новые.  Выключатель SEMANTIC_COLUMN_EMBEDDINGS (переход между таблицами не
+	затрагивает) и SEMANTIC_COLUMN_WAIT (ход ждёт расчёта векторов).
+	* scripts/column_recall.py: Режим top5+titles+embeddings.
+	* backend/tests/unit/test_table_vectors.py,
+	backend/tests/unit/test_semantic_select.py,
+	backend/tests/unit/test_column_similarity_wiring.py: Тесты того же.
+
 2026-11-04  Dmitriy Yakushonok  <dmitriyyakushonok@yandex.ru>
 
 	Пользовательские инструменты (Custom Tools), расширенные настройки системы,

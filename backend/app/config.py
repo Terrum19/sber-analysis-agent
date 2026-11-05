@@ -68,13 +68,20 @@ class Settings(BaseSettings):
     # Символов на токен для оценки длины промпта: с запасом под кириллицу (~2,6).
     llm_chars_per_token: float = 2.5
     # Эмбеддинги (OpenAI-совместимый /embeddings): по смыслу вопроса агент
-    # переходит к другим данным посреди сессии. Пусто — только по словам.
+    # переходит к другим данным посреди сессии, а колонки для планировщика отбирает
+    # и по смыслу вопроса (SEMANTIC_COLUMN_EMBEDDINGS). Пусто — только по словам.
     # Ollama в compose скачивает ту же EMBED_MODEL (infra/ollama/entrypoint.sh).
     embed_model: str = ""
     # Сервер и ключ эмбеддингов; пусто — те же, что у LLM.
     embed_base_url: str = ""
     embed_api_key: SecretStr | None = None
     embed_timeout_s: int = 30
+    # Отбор колонок для планировщика и по смыслу вопроса (#108) тоже, а не только по
+    # словам. false — выключатель отбора колонок; переход между таблицами не меняется.
+    semantic_column_embeddings: bool = True
+    # true — ход ждёт расчёта векторов колонок (eval, замеры); false — не ждёт:
+    # векторы считаются фоном, а пока их нет, отбор колонок идёт по словам.
+    semantic_column_wait: bool = False
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

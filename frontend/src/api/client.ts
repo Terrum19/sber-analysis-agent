@@ -1029,6 +1029,10 @@ export async function fetchSystemStatusApi(): Promise<SystemStatus> {
         base_url: "http://localhost:11434",
         num_ctx: 32768,
       },
+      embeddings: {
+        model: "bge-m3",
+        base_url: "",
+      },
       storage: {
         duckdb_path: "/data/main.duckdb",
         duckdb_size_bytes: 1048576,
@@ -1118,6 +1122,8 @@ export async function updateRuntimeConfigApi(
       llm_base_url: body.llm_base_url ?? "http://localhost:11434",
       llm_model: body.llm_model ?? "mock-model",
       llm_num_ctx: body.llm_num_ctx ?? 32768,
+      embed_model: body.embed_model ?? "bge-m3",
+      embed_base_url: body.embed_base_url ?? "",
     };
   }
   try {

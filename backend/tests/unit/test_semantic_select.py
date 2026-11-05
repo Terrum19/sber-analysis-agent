@@ -1,7 +1,7 @@
 """Unit-тесты семантического отбора колонок."""
 
 from app.core.data.profiling import ColumnStats, TableProfile
-from app.core.data.semantic_select import select_columns
+from app.core.data.semantic_select import describe_other_columns, rank_columns, select_columns
 
 
 def test_select_columns_top_k() -> None:
@@ -211,3 +211,134 @@ def test_planner_ranks_other_columns_by_the_question(monkeypatch) -> None:
     assert (
         "Остальные колонки таблицы (без выжимки): amount «Выручка» [numeric] и ещё 2" in LLM.prompt
     )
+
+
+# --- отбор по смыслу вопроса (#108)
+
+WIDE = ["order_id", "revenue", "cost", "region", "city", "created_at"]
+
+
+def test_no_similarity_keeps_the_order_by_words() -> None:
+    question = "Какая средняя выручка по region?"
+    titles = {"revenue": "Выручка"}
+    assert rank_columns(question, NAMES, PROFILE, titles, None) == rank_columns(
+        question, NAMES, PROFILE, titles
+    )
+    assert rank_columns(question, NAMES, PROFILE, titles, {}) == rank_columns(
+        question, NAMES, PROFILE, titles
+    )
+
+
+def test_synonym_without_words_is_found_by_meaning() -> None:
+    question = "Сколько денег мы заработали?"
+    assert select_columns(question, WIDE, 1) == ["order_id"]
+    similarity = {"revenue": 0.6, "cost": 0.4, "order_id": 0.1}
+    assert select_columns(question, WIDE, 1, similarity=similarity) == ["revenue"]
+
+
+def test_column_named_in_the_question_stays_first() -> None:
+    similarity = {"revenue": 0.9, "city": 0.1}
+    picked = select_columns("Покажи city отдельно", WIDE, 2, similarity=similarity)
+    assert picked[0] == "city"
+    assert "revenue" in picked
+
+
+def test_equal_word_scores_do_not_follow_the_table_order() -> None:
+    # «сколько» даёт бонус всем числовым колонкам поровну; порядок решает смысл.
+    profile = make_profile({"a_num": "numeric", "b_num": "numeric", "c_num": "numeric"})
+    names = [column.name for column in profile.columns]
+    similarity = {"c_num": 0.8, "b_num": 0.5, "a_num": 0.2}
+    assert select_columns("Сколько?", names, 3, profile, similarity=similarity) == [
+        "c_num",
+        "b_num",
+        "a_num",
+    ]
+
+
+def test_type_bonus_does_not_outvote_meaning() -> None:
+    profile = make_profile(
+        {
+            "revenue": "numeric",
+            "price": "numeric",
+            "cost": "numeric",
+            "margin": "numeric",
+            "segment": "text",
+        }
+    )
+    names = [column.name for column in profile.columns]
+    similarity = {"segment": 0.9, "revenue": 0.8, "price": 0.5, "cost": 0.4, "margin": 0.3}
+    picked = select_columns(
+        "Средняя выручка по типам клиентов",
+        names,
+        2,
+        profile,
+        titles={"revenue": "Выручка"},
+        similarity=similarity,
+    )
+    assert picked == ["revenue", "segment"]
+
+
+def test_type_breaks_ties_between_equal_fused_scores() -> None:
+    profile = make_profile({"comment": "text", "amount": "numeric", "region": "text"})
+    names = [column.name for column in profile.columns]
+    ranked = rank_columns("Сколько всего?", names, profile, None, {"region": 0.5})
+    assert ranked == ["region", "amount", "comment"]
+
+
+def test_columns_without_any_hit_keep_the_table_order() -> None:
+    similarity = {"cost": 0.3}
+    assert rank_columns("загадка", WIDE, None, None, similarity) == [
+        "cost",
+        "order_id",
+        "revenue",
+        "region",
+        "city",
+        "created_at",
+    ]
+
+
+def test_other_columns_beyond_the_cap_are_ranked_by_meaning() -> None:
+    text = describe_other_columns(
+        WIDE, None, None, limit=1, question="загадка", similarity={"cost": 0.9}
+    )
+    assert text == "Остальные колонки таблицы (без выжимки): cost и ещё 5"
+
+
+def _plan_prompt(context: dict, monkeypatch) -> str:
+    import asyncio
+
+    from app.config import settings
+    from app.core.agent.planner import StepPlanner
+    from app.models.research_step import ResearchPlan, ResearchStep
+
+    monkeypatch.setattr(settings, "semantic_top_k", 1)
+    monkeypatch.setattr(settings, "semantic_other_columns", 1)
+
+    class LLM:
+        prompt = ""
+
+        async def complete_structured(self, system, user, schema):
+            LLM.prompt = user
+            return ResearchPlan(
+                steps=[ResearchStep(tool="aggregate", arguments={"column": "region"})]
+            )
+
+    asyncio.run(StepPlanner(llm=LLM()).plan("загадка", context))
+    return LLM.prompt
+
+
+def test_planner_uses_column_similarity_from_the_context(monkeypatch) -> None:
+    similarity = {"created_at": 0.9, "comment": 0.5}
+    context = {"columns": NAMES, "profile": PROFILE, "column_similarity": similarity}
+    prompt = _plan_prompt(context, monkeypatch)
+    assert "- created_at [temporal" in prompt
+    # Потолок остальных колонок — 1: из оставшихся показана ближайшая по смыслу.
+    assert "Остальные колонки таблицы (без выжимки): comment [text] и ещё 2" in prompt
+
+
+def test_planner_prompt_without_similarity_is_unchanged(monkeypatch) -> None:
+    plain = _plan_prompt({"columns": NAMES, "profile": PROFILE}, monkeypatch)
+    empty = _plan_prompt(
+        {"columns": NAMES, "profile": PROFILE, "column_similarity": {}}, monkeypatch
+    )
+    assert plain == empty
