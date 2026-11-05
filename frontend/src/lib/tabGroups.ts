@@ -27,7 +27,7 @@ export type AutoGroupMode = "type" | "dataset" | "none";
 
 export const AUTO_GROUP_MODES: readonly AutoGroupMode[] = ["type", "dataset", "none"];
 
-export const DEFAULT_AUTO_GROUP_MODE: AutoGroupMode = "type";
+export const DEFAULT_AUTO_GROUP_MODE: AutoGroupMode = "none";
 
 /** Источник данных вкладки: папка базы данных из сайдбара. */
 export interface DatasetRef {
@@ -236,6 +236,50 @@ export function buildStrip<T extends TabLike>(tabs: T[], groups: TabGroup[]): St
   }
   return out;
 }
+
+export type StripEntry<T extends TabLike> =
+  | { id: string; type: "tab"; tab: T }
+  | { id: string; type: "group"; group: TabGroup; members: T[] };
+
+/**
+ * Плоский список записей полосы: плашки групп и, если группа развёрнута,
+ * отдельные записи её участников сразу за плашкой.
+ * Если группа свёрнута, но в ней находится активная вкладка, эта вкладка вылазит
+ * из группы (отображается сразу за плашкой свёрнутой группы).
+ */
+export function flattenStrip<T extends TabLike>(tabs: T[], groups: TabGroup[], active?: T): StripEntry<T>[] {
+  const activeKey = active ? tabKeyOf(active) : undefined;
+  // Активная вкладка видна, даже если её закрыли и открыли по прямой ссылке
+  const base = activeKey && !tabs.some((tab) => tabKeyOf(tab) === activeKey) && active ? [...tabs, active] : tabs;
+  const entries: StripEntry<T>[] = [];
+  const seen = new Set<string>();
+  const push = (entry: StripEntry<T>) => {
+    // Один id — одна запись: второй раз тот же tab:<key> или group:<id> не появится
+    if (seen.has(entry.id)) return;
+    seen.add(entry.id);
+    entries.push(entry);
+  };
+  for (const item of buildStrip(dedupeTabs(base), groups)) {
+    if (item.type === "tab") {
+      push({ id: `tab:${tabKeyOf(item.tab)}`, type: "tab", tab: item.tab });
+      continue;
+    }
+    push({ id: `group:${item.group.id}`, type: "group", group: item.group, members: item.tabs });
+    if (item.collapsed) {
+      if (activeKey) {
+        for (const member of item.tabs) {
+          if (tabKeyOf(member) === activeKey) {
+            push({ id: `tab:${tabKeyOf(member)}`, type: "tab", tab: member });
+          }
+        }
+      }
+      continue;
+    }
+    for (const member of item.tabs) push({ id: `tab:${tabKeyOf(member)}`, type: "tab", tab: member });
+  }
+  return entries;
+}
+
 
 /** Меняет только groupId, порядок вкладок сохраняется. */
 export function setTabGroup<T extends TabLike>(tabs: T[], key: string, groupId: string | undefined): T[] {

@@ -12,7 +12,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useRouter } from "next/navigation";
-import { buildStrip, dedupeTabs, tabKeyOf, type TabGroup } from "@/lib/tabGroups";
+import { buildStrip, dedupeTabs, flattenStrip, tabKeyOf, type StripEntry, type TabGroup } from "@/lib/tabGroups";
 import { tabHref, tabKey, useUiStore, type WorkspaceTab } from "@/store/uiStore";
 import { useT } from "@/i18n/useT";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -32,36 +32,7 @@ const PRESENCE_MS = 160;
 // На сервере useLayoutEffect не нужен: берём useEffect
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-type GroupEntry = { id: string; type: "group"; group: TabGroup; members: WorkspaceTab[] };
-type StripEntry = { id: string; type: "tab"; tab: WorkspaceTab } | GroupEntry;
-
-/**
- * Плоский список записей полосы: плашка группы и, если группа развёрнута,
- * отдельные записи её участников сразу за плашкой.
- */
-function flattenStrip(tabs: WorkspaceTab[], groups: TabGroup[], active: WorkspaceTab): StripEntry[] {
-  const activeKey = tabKey(active);
-  // Активная вкладка видна, даже если её закрыли и открыли по прямой ссылке
-  const base = tabs.some((tab) => tabKey(tab) === activeKey) ? tabs : [...tabs, active];
-  const entries: StripEntry[] = [];
-  const seen = new Set<string>();
-  const push = (entry: StripEntry) => {
-    // Один id — одна запись: второй раз тот же tab:<key> или group:<id> не появится
-    if (seen.has(entry.id)) return;
-    seen.add(entry.id);
-    entries.push(entry);
-  };
-  for (const item of buildStrip(dedupeTabs(base), groups)) {
-    if (item.type === "tab") {
-      push({ id: `tab:${tabKeyOf(item.tab)}`, type: "tab", tab: item.tab });
-      continue;
-    }
-    push({ id: `group:${item.group.id}`, type: "group", group: item.group, members: item.tabs });
-    if (item.collapsed) continue;
-    for (const member of item.tabs) push({ id: `tab:${tabKeyOf(member)}`, type: "tab", tab: member });
-  }
-  return entries;
-}
+type GroupEntry = Extract<StripEntry<WorkspaceTab>, { type: "group" }>;
 
 export default function TopHeader({ active }: { active: WorkspaceTab }) {
   const t = useT();

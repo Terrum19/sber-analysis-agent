@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 // node --test подключает модуль по явному расширению .ts; проект tsc такого не разрешает
 // @ts-expect-error TS5097 — явное расширение .ts нужно node --test
-import { AUTO_GROUP_KINDS, AUTO_GROUP_MODES, COLLAPSE_ON_LOAD_MIN, DEFAULT_AUTO_GROUP_MODE, GROUP_CHIP_MIN, GROUP_COLORS, TAB_WIDTH, autoGroupKindOf, autoGroupSpecOf, buildStrip, collapseLargeGroupsOnLoad, dedupeTabs, defaultGroupName, migrateLegacyTabs, moveTabsToGroup, nextGroupOrder, normalizeGroups, pinnedFirst, pruneMissing, regroupTabs, setTabGroup, shouldRenderGroup, tabKeyOf, tabWidthBudget, tabWidthFor, ungroupAll } from "../lib/tabGroups.ts";
+import { AUTO_GROUP_KINDS, AUTO_GROUP_MODES, COLLAPSE_ON_LOAD_MIN, DEFAULT_AUTO_GROUP_MODE, GROUP_CHIP_MIN, GROUP_COLORS, TAB_WIDTH, autoGroupKindOf, autoGroupSpecOf, buildStrip, collapseLargeGroupsOnLoad, dedupeTabs, defaultGroupName, flattenStrip, migrateLegacyTabs, moveTabsToGroup, nextGroupOrder, normalizeGroups, pinnedFirst, pruneMissing, regroupTabs, setTabGroup, shouldRenderGroup, tabKeyOf, tabWidthBudget, tabWidthFor, ungroupAll } from "../lib/tabGroups.ts";
 import type { AutoGroupContext, DatasetRef, TabGroup, TabLike } from "../lib/tabGroups.ts";
 
 function sampleGroups(): TabGroup[] {
@@ -523,7 +523,7 @@ test("tabWidthBudget: за плашки и закреплённые отвели
 
 test("autoGroupSpecOf: режимы, источник данных и запасной путь в «Прочее»", () => {
   assert.deepEqual(AUTO_GROUP_MODES, ["type", "dataset", "none"]);
-  assert.equal(DEFAULT_AUTO_GROUP_MODE, "type");
+  assert.equal(DEFAULT_AUTO_GROUP_MODE, "none");
 
   assert.deepEqual(autoGroupSpecOf({ kind: "session", id: "s1" }, "type"), {
     id: "auto-session",
@@ -707,6 +707,59 @@ test("regroupTabs: режим none убирает автоматические �
   assert.equal(out.tabs[2].groupId, "g-manual");
   // автоматическая группа исчезла, пользовательская осталась
   assert.deepEqual(out.groups.map((group) => group.id), ["g-manual"]);
+});
+
+test("flattenStrip: если группа свернута, но в ней есть активная вкладка — эта вкладка вылазит из группы", () => {
+  const group: TabGroup = { id: "g-chat", name: "Чаты", color: "blue", collapsed: true, order: 0 };
+  const tab1: TabLike = { kind: "session", id: "s1", groupId: "g-chat" };
+  const tab2: TabLike = { kind: "session", id: "s2", groupId: "g-chat" };
+  const tabs = [tab1, tab2];
+
+  // Активна tab2 — она должна вылазить из свёрнутой группы
+  const entriesActive2 = flattenStrip(tabs, [group], tab2);
+  assert.equal(entriesActive2.length, 2);
+  assert.equal(entriesActive2[0].type, "group");
+  assert.equal(entriesActive2[0].id, "group:g-chat");
+  assert.equal(entriesActive2[1].type, "tab");
+  assert.equal(entriesActive2[1].id, "tab:session:s2");
+
+  // Активна tab1 — теперь вылазит tab1
+  const entriesActive1 = flattenStrip(tabs, [group], tab1);
+  assert.equal(entriesActive1.length, 2);
+  assert.equal(entriesActive1[0].type, "group");
+  assert.equal(entriesActive1[0].id, "group:g-chat");
+  assert.equal(entriesActive1[1].type, "tab");
+  assert.equal(entriesActive1[1].id, "tab:session:s1");
+});
+
+test("flattenStrip: если группа свернута, и активная вкладка вне группы — вкладки группы не вылазят", () => {
+  const group: TabGroup = { id: "g-chat", name: "Чаты", color: "blue", collapsed: true, order: 0 };
+  const tab1: TabLike = { kind: "session", id: "s1", groupId: "g-chat" };
+  const tab2: TabLike = { kind: "session", id: "s2", groupId: "g-chat" };
+  const welcomeTab: TabLike = { kind: "welcome", pinned: true };
+  const tabs = [welcomeTab, tab1, tab2];
+
+  const entries = flattenStrip(tabs, [group], welcomeTab);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].type, "tab");
+  assert.equal(entries[0].id, "tab:welcome");
+  assert.equal(entries[1].type, "group");
+  assert.equal(entries[1].id, "group:g-chat");
+});
+
+test("flattenStrip: если группа развернута — все участники показаны", () => {
+  const group: TabGroup = { id: "g-chat", name: "Чаты", color: "blue", collapsed: false, order: 0 };
+  const tab1: TabLike = { kind: "session", id: "s1", groupId: "g-chat" };
+  const tab2: TabLike = { kind: "session", id: "s2", groupId: "g-chat" };
+  const tabs = [tab1, tab2];
+
+  const entries = flattenStrip(tabs, [group], tab2);
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0].type, "group");
+  assert.equal(entries[1].type, "tab");
+  assert.equal(entries[1].id, "tab:session:s1");
+  assert.equal(entries[2].type, "tab");
+  assert.equal(entries[2].id, "tab:session:s2");
 });
 
 
