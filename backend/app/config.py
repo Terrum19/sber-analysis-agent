@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # Отбор колонок для планировщика и по смыслу вопроса (#108) тоже, а не только по
     # словам. false — выключатель отбора колонок; переход между таблицами не меняется.
     semantic_column_embeddings: bool = True
+    # true — ход ждёт расчёта векторов колонок (eval, замеры); false — не ждёт:
+    # векторы считаются фоном, а пока их нет, отбор колонок идёт по словам.
+    semantic_column_wait: bool = False
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

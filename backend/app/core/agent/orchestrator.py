@@ -1040,6 +1040,7 @@ class AgentOrchestrator:
             context["profile"],
             context.get("titles"),
             context.get("descriptions"),
+            wait=settings.semantic_column_wait,
         )
 
     async def _plan(self, question: str, context: dict) -> ResearchPlan:

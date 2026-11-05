@@ -210,7 +210,9 @@ def meaning_of(db, table: str, profile, columns) -> dict[str, dict[str, float]] 
 
     vectors = TableVectors(db)
     found = {
-        question: asyncio.run(vectors.column_similarity(table, question, columns, profile, TITLES))
+        question: asyncio.run(
+            vectors.column_similarity(table, question, columns, profile, TITLES, wait=True)
+        )
         for question, _, _ in QUESTIONS
     }
     if not all(found.values()):

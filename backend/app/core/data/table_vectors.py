@@ -16,10 +16,12 @@ _meta.column_vector по отпечатку текста. Вектор вопр�
 выбор таблицы и колонок спрашивают его один раз.
 """
 
+import asyncio
 import hashlib
 import logging
 import math
 import re
+import threading
 import time
 
 from openai import AsyncOpenAI
@@ -63,8 +65,19 @@ VALUE_CHARS = 40
 # «Слово» в имени колонки: часть между «_» из одних букв, от трёх. У Q1A и VCL3 слов нет.
 NAME_WORD = re.compile(r"[^\W\d_]{3,}")
 
+# Вектор вопроса для отбора колонок ждём не дольше: ход не стоит, отбор — по словам.
+ASK_TIMEOUT_S = 3.0
+# Сбой на колонках: столько секунд их не считаем. Выбор таблицы (_down_until) не затронут.
+COLUMN_RETRY_S = 60
+
 _down_until = 0.0
+_columns_down_until = 0.0
 _too_wide: set[str] = set()
+# Таблицы, чьи векторы колонок считаются сейчас (фоном при подключении и из хода).
+_preparing: set[tuple[str, str]] = set()
+_preparing_lock = threading.Lock()
+# Фоновые задачи держим, пока идут: loop хранит на них только слабую ссылку.
+_background: set[asyncio.Task] = set()
 
 
 def table_text(db, table: str) -> str:
@@ -159,10 +172,86 @@ class TableVectors:
         profile: TableProfile | None = None,
         titles: dict[str, str] | None = None,
         descriptions: dict[str, str] | None = None,
+        wait: bool = False,
     ) -> dict[str, float]:
-        """Близость вопроса к колонкам таблицы; без модели, при сбое и для колонок без текста — пусто."""
-        global _down_until
-        if not self.model or time.monotonic() < _down_until or not columns:
+        """Близость вопроса к колонкам таблицы; без модели, при сбое и для колонок без текста — пусто.
+
+        Ход не ждёт расчёта векторов колонок: берутся готовые, недостающие
+        считаются фоном (prepare_columns), а пока их нет — отбор по словам.
+        Вектор вопроса тоже не дольше ASK_TIMEOUT_S. wait=True считает всё
+        сразу и ждёт: для eval и замеров, где результат не должен зависеть от тайминга.
+        """
+        global _columns_down_until
+        texts = self._texts(table, columns, profile, titles, descriptions)
+        if not texts:
+            return {}
+        try:
+            if wait:
+                vectors = await self._columns(table, texts)
+                asked = await self._ask(question)
+            else:
+                vectors, missing = self._stored(table, texts)
+                if missing:
+                    self._prepare_later(table, columns, profile, titles, descriptions)
+                if not vectors:
+                    return {}
+                asked = await asyncio.wait_for(self._ask(question), ASK_TIMEOUT_S)
+        except Exception:
+            logger.warning(
+                "эмбеддинги колонок не получены, %d с отбор только по словам",
+                COLUMN_RETRY_S,
+                exc_info=True,
+            )
+            _columns_down_until = time.monotonic() + COLUMN_RETRY_S
+            return {}
+        return {name: cosine(asked, vector) for name, vector in vectors.items()}
+
+    async def prepare_columns(
+        self,
+        table: str,
+        columns: list[str],
+        profile: TableProfile | None = None,
+        titles: dict[str, str] | None = None,
+        descriptions: dict[str, str] | None = None,
+    ) -> None:
+        """Посчитать недостающие векторы колонок заранее. Не бросает: сбой — в лог.
+
+        Вызывается фоном после подключения и описания таблицы и из хода, который
+        не нашёл готовых векторов. Одну таблицу считает один вызов за раз.
+        """
+        global _columns_down_until
+        texts = self._texts(table, columns, profile, titles, descriptions)
+        key = (table, self.model)
+        if not texts:
+            return
+        with _preparing_lock:
+            if key in _preparing:
+                return
+            _preparing.add(key)
+        try:
+            await self._columns(table, texts)
+        except Exception:
+            logger.warning(
+                "эмбеддинги колонок %s не посчитаны, %d с не пробуем",
+                table,
+                COLUMN_RETRY_S,
+                exc_info=True,
+            )
+            _columns_down_until = time.monotonic() + COLUMN_RETRY_S
+        finally:
+            with _preparing_lock:
+                _preparing.discard(key)
+
+    def _prepare_later(self, table, columns, profile, titles, descriptions) -> None:
+        task = asyncio.get_running_loop().create_task(
+            self.prepare_columns(table, columns, profile, titles, descriptions)
+        )
+        _background.add(task)
+        task.add_done_callback(_background.discard)
+
+    def _texts(self, table, columns, profile, titles, descriptions) -> dict[str, str]:
+        """Тексты колонок для эмбеддинга; пусто — векторы не нужны или не сейчас."""
+        if not self.model or not columns or time.monotonic() < _columns_down_until:
             return {}
         if len(columns) > COLUMN_VECTORS_MAX:
             if table not in _too_wide:
@@ -182,22 +271,12 @@ class TableVectors:
             )
             if text:
                 texts[name] = text
-        if not texts:
-            return {}
-        try:
-            vectors = await self._columns(table, texts)
-            asked = await self._ask(question)
-        except Exception:
-            logger.warning(
-                "эмбеддинги колонок не получены, %d с отбор только по словам",
-                RETRY_S,
-                exc_info=True,
-            )
-            _down_until = time.monotonic() + RETRY_S
-            return {}
-        return {name: cosine(asked, vector) for name, vector in vectors.items()}
+        return texts
 
-    async def _columns(self, table: str, texts: dict[str, str]) -> dict[str, list[float]]:
+    def _stored(
+        self, table: str, texts: dict[str, str]
+    ) -> tuple[dict[str, list[float]], list[str]]:
+        """Готовые векторы колонок (отпечаток совпал) и колонки без них."""
         prints = {name: _fingerprint(text) for name, text in texts.items()}
         for statement in SCHEMA:
             self.db.execute(statement)
@@ -211,7 +290,11 @@ class TableVectors:
             for row in rows
             if prints.get(row["column_name"]) == row["fingerprint"]
         }
-        missing = [name for name in texts if name not in vectors]
+        return vectors, [name for name in texts if name not in vectors]
+
+    async def _columns(self, table: str, texts: dict[str, str]) -> dict[str, list[float]]:
+        """Векторы колонок; недостающие считает здесь же, батчами."""
+        vectors, missing = self._stored(table, texts)
         if missing:
             logger.info("эмбеддинги колонок %s: %d", table, len(missing))
         for start in range(0, len(missing), COLUMN_BATCH):
@@ -227,7 +310,7 @@ class TableVectors:
                         "table": table,
                         "name": name,
                         "model": self.model,
-                        "print": prints[name],
+                        "print": _fingerprint(texts[name]),
                         "vector": vector,
                     },
                 )
@@ -274,3 +357,31 @@ class TableVectors:
 
 def _fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+async def prepare_tables(db, tables: list[str]) -> None:
+    """Посчитать векторы колонок таблиц заранее, пока пользователь не задал вопрос.
+
+    Вызывается фоном после подключения и описания таблиц (названия и описания
+    колонок входят в текст колонки). Не бросает: чат работает и без векторов.
+    """
+    if not (settings.embed_model and settings.semantic_column_embeddings):
+        return
+    vectors = TableVectors(db)
+    memory = ProfileMemory(db)
+    for table in tables:
+        try:
+            with db.lock:
+                profile = memory.load_profile(table)
+                enrichment = memory.load_enrichment(table)
+            if profile is None:
+                continue
+            await vectors.prepare_columns(
+                table,
+                [column.name for column in profile.columns],
+                profile,
+                {row.column: row.title for row in enrichment if row.title},
+                {row.column: row.description for row in enrichment if row.description},
+            )
+        except Exception:
+            logger.warning("векторы колонок %s не подготовлены", table, exc_info=True)

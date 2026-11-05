@@ -24,8 +24,8 @@ class RecordingVectors:
     def __init__(self) -> None:
         self.asked: list[tuple] = []
 
-    async def column_similarity(self, *args) -> dict[str, float]:
-        self.asked.append(args)
+    async def column_similarity(self, *args, **kwargs) -> dict[str, float]:
+        self.asked.append((*args, kwargs))
         return {"revenue": 0.7}
 
 
@@ -70,7 +70,15 @@ def test_similarity_goes_to_the_planner_context(agent, monkeypatch) -> None:
     assert agent.planner.contexts == [ready]
     assert ready["column_similarity"] == {"revenue": 0.7}
     assert agent.vectors.asked == [
-        ("sales", "деньги за квартал", ["revenue"], PROFILE, {"revenue": "Выручка"}, {})
+        (
+            "sales",
+            "деньги за квартал",
+            ["revenue"],
+            PROFILE,
+            {"revenue": "Выручка"},
+            {},
+            {"wait": False},
+        )
     ]
 
 
@@ -89,3 +97,33 @@ def test_no_passport_means_no_similarity(agent, monkeypatch) -> None:
     ready = {**context(), "profile": None}
     asyncio.run(agent._plan("деньги", ready))
     assert agent.vectors.asked == []
+
+
+def test_wait_mode_is_passed_on(agent, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "embed_model", "bge-m3")
+    monkeypatch.setattr(settings, "semantic_column_wait", True)
+    asyncio.run(agent._plan("деньги", context()))
+    assert agent.vectors.asked[0][-1] == {"wait": True}
+
+
+def test_description_job_prepares_column_vectors_afterwards(monkeypatch) -> None:
+    from app.api.routes import datasources
+
+    steps: list[str] = []
+
+    async def describe(*args, **kwargs):
+        steps.append("describe")
+
+    async def summarize(*args, **kwargs):
+        steps.append("summarize")
+
+    async def prepare(db, tables):
+        steps.append(f"prepare {tables}")
+
+    monkeypatch.setattr(datasources.ingest, "describe", describe)
+    monkeypatch.setattr(datasources.ingest, "summarize", summarize)
+    monkeypatch.setattr(datasources, "prepare_tables", prepare)
+    monkeypatch.setattr(datasources, "track_usage", lambda sink: None)
+    job = datasources.ingest.DescribeJob(run="r", comments={}, progress={}, force=False)
+    asyncio.run(datasources._describe_tables(None, None, ["sales"], None, job))
+    assert steps == ["describe", "summarize", "prepare ['sales']"]
