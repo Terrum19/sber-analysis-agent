@@ -214,12 +214,12 @@ def test_planner_prompt_has_all_memories_and_asks_for_remember():
     llm = PromptSpy()
     context = {"columns": ["region"], "memories": ["выручка без НДС", "клиенты — юрлица"]}
     asyncio.run(StepPlanner(llm=llm).plan("Выручка по регионам", context))
-    assert "Воспоминания сессии" in llm.prompt
+    assert "Воспоминания — что пользователь" in llm.prompt
     assert "- выручка без НДС\n- клиенты — юрлица" in llm.prompt
     assert '"remember": [...]' in llm.prompt
 
     asyncio.run(StepPlanner(llm=llm).plan("Выручка по регионам", {"columns": ["region"]}))
-    assert "Воспоминания сессии" not in llm.prompt
+    assert "Воспоминания — что пользователь" not in llm.prompt
 
 
 def test_plan_remember_accepts_string_and_null():
@@ -248,7 +248,7 @@ def test_insight_prompt_has_memories(db):
     asyncio.run(gen.generate("Выручка?", "temp_result_v1", memories=["выручка без НДС"]))
     assert "- выручка без НДС" in llm.prompt
     asyncio.run(gen.generate("Выручка?", "temp_result_v1"))
-    assert "Воспоминания сессии" not in llm.prompt
+    assert "Воспоминания — что пользователь" not in llm.prompt
 
 
 def test_set_memory_enabled_persists_and_unknown_is_none(memory):
