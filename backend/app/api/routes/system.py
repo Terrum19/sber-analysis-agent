@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.schemas.system import (
     CleanTempResponse,
+    EmbeddingsStatusOut,
     LLMSystemStatusOut,
     PingLLMResponse,
     PlannerConfigOut,
@@ -105,6 +106,10 @@ async def get_system_status(
             model=settings.llm_model,
             base_url=settings.llm_base_url,
             num_ctx=settings.llm_num_ctx,
+        ),
+        embeddings=EmbeddingsStatusOut(
+            model=settings.embed_model,
+            base_url=settings.embed_base_url,
         ),
         sandbox=SandboxStatusOut(
             installed=sandbox_inst,
@@ -265,13 +270,20 @@ async def clean_temp_tables(
 async def get_runtime_config(
     system_store: Annotated[SystemSettingsStore, Depends(get_system_store)],
 ) -> RuntimeConfigOut:
-    """Получить параметры конфигурации планировщика и LLM."""
+    """Получить параметры конфигурации планировщика, LLM и модели эмбеддингов."""
+    return _runtime_config(system_store)
+
+
+def _runtime_config(system_store: SystemSettingsStore) -> RuntimeConfigOut:
     llm_cfg = system_store.get_llm_settings()
+    embed_cfg = system_store.get_embed_settings()
     return RuntimeConfigOut(
         max_steps=system_store.get_agent_max_steps(),
         llm_base_url=llm_cfg["base_url"],
         llm_model=llm_cfg["model"],
         llm_num_ctx=llm_cfg["num_ctx"],
+        embed_model=embed_cfg["model"],
+        embed_base_url=embed_cfg["base_url"],
     )
 
 
@@ -280,7 +292,7 @@ async def update_runtime_config(
     req: RuntimeConfigUpdate,
     system_store: Annotated[SystemSettingsStore, Depends(get_system_store)],
 ) -> RuntimeConfigOut:
-    """Обновить параметры конфигурации планировщика и LLM."""
+    """Обновить параметры конфигурации планировщика, LLM и модели эмбеддингов."""
     if req.max_steps is not None:
         system_store.set_agent_max_steps(req.max_steps)
 
@@ -297,10 +309,13 @@ async def update_runtime_config(
                 detail=str(err),
             ) from err
 
-    llm_cfg = system_store.get_llm_settings()
-    return RuntimeConfigOut(
-        max_steps=system_store.get_agent_max_steps(),
-        llm_base_url=llm_cfg["base_url"],
-        llm_model=llm_cfg["model"],
-        llm_num_ctx=llm_cfg["num_ctx"],
-    )
+    if req.embed_model is not None or req.embed_base_url is not None:
+        try:
+            system_store.set_embed_settings(model=req.embed_model, base_url=req.embed_base_url)
+        except ValueError as err:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(err),
+            ) from err
+
+    return _runtime_config(system_store)

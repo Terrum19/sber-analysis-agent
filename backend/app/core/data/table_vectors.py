@@ -80,6 +80,13 @@ _preparing_lock = threading.Lock()
 _background: set[asyncio.Task] = set()
 
 
+def reset_failures() -> None:
+    """Забыть сбой сервера эмбеддингов: после смены модели или адреса спрашиваем снова."""
+    global _down_until, _columns_down_until
+    _down_until = 0.0
+    _columns_down_until = 0.0
+
+
 def table_text(db, table: str) -> str:
     """Чем таблица является для поиска по смыслу: имя, название, описание, колонки."""
     memory = ProfileMemory(db)

@@ -212,6 +212,46 @@ class SystemSettingsStore:
 
         return self.get_llm_settings()
 
+    def get_embed_settings(self) -> dict[str, str]:
+        """Получить параметры модели эмбеддингов: имя модели и адрес сервера.
+
+        Пустая строка в хранилище — осознанный выбор (модель пуста: эмбеддинги
+        выключены; адрес пуст: сервер LLM), поэтому отличаем её от «не задано».
+        """
+        model = self.get("embed_model")
+        base_url = self.get("embed_base_url")
+        return {
+            "model": settings.embed_model if model is None else model,
+            "base_url": settings.embed_base_url if base_url is None else base_url,
+        }
+
+    def set_embed_settings(
+        self, model: str | None = None, base_url: str | None = None
+    ) -> dict[str, str]:
+        """Сохранить и применить модель эмбеддингов и адрес её сервера в рантайме.
+
+        model пустая — эмбеддинги выключены (выбор таблицы и колонок только по
+        словам); base_url пустой — тот же сервер, что у LLM.
+        """
+        if base_url is not None:
+            cleaned_url = base_url.strip().rstrip("/")
+            if cleaned_url and not cleaned_url.startswith(("http://", "https://")):
+                raise ValueError("URL эмбеддингов должен начинаться с http:// или https://")
+            self.set("embed_base_url", cleaned_url)
+        if model is not None:
+            self.set("embed_model", model.strip())
+        self._apply_embed_settings()
+        return self.get_embed_settings()
+
+    def _apply_embed_settings(self) -> None:
+        cfg = self.get_embed_settings()
+        settings.embed_model = cfg["model"]
+        settings.embed_base_url = cfg["base_url"]
+        # Новая модель или адрес — старый сбой сервера больше не причина молчать.
+        from app.core.data import table_vectors
+
+        table_vectors.reset_failures()
+
     def reset_all_builtin_tools(self) -> list[str]:
         """Включить все встроенные инструменты обратно."""
         re_enabled: list[str] = sorted(self.get_disabled_builtin_tools())
@@ -242,6 +282,7 @@ class SystemSettingsStore:
         settings.llm_base_url = llm_cfg["base_url"]
         settings.llm_model = llm_cfg["model"]
         settings.llm_num_ctx = llm_cfg["num_ctx"]
+        self._apply_embed_settings()
         from app.core.llm import ollama_setup
         from app.core.llm.client import LLMClient
 

@@ -1,5 +1,23 @@
 2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
 
+	Модель эмбеддингов и её сервер — в расширенных настройках.
+	* backend/app/core/system/store.py (get_embed_settings, set_embed_settings):
+	Новые.  Имя модели и адрес сервера эмбеддингов в SQLite, применяются к
+	settings сразу и при старте (apply_to_runtime).  Пустая модель — эмбеддинги
+	выключены, пустой адрес — сервер LLM.
+	* backend/app/core/data/table_vectors.py (reset_failures): Новая.  Смена
+	модели или адреса забывает прежний сбой сервера.
+	* backend/app/api/routes/system.py, backend/app/api/schemas/system.py:
+	embed_model, embed_base_url в /runtime-config; embeddings в /status.
+	* frontend/src/components/settings/EnvironmentSettingsTab.tsx: Карточка
+	«Модель эмбеддингов».
+	* frontend/src/api/client.ts, frontend/src/types/tools.ts,
+	frontend/src/i18n/dictionary.ts: Типы, заглушки, подписи.
+	* backend/tests/unit/test_system_settings_store.py,
+	backend/tests/unit/test_system_api.py: Тесты того же.
+
+2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
+
 	Отбор колонок для планировщика по смыслу вопроса — эмбеддинги (#108).
 	* backend/app/core/data/table_vectors.py (column_similarity, column_text):
 	Новые.  Близость вопроса к колонкам таблицы; вектор колонки — по имени,

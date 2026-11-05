@@ -28,6 +28,13 @@ class LLMSystemStatusOut(BaseModel):
     num_ctx: int
 
 
+class EmbeddingsStatusOut(BaseModel):
+    """Параметры модели эмбеддингов; пустая модель — эмбеддинги выключены."""
+
+    model: str
+    base_url: str
+
+
 class SandboxStatusOut(BaseModel):
     """Статус песочницы Python/WASM."""
 
@@ -49,6 +56,7 @@ class SystemStatusOut(BaseModel):
 
     storage: StorageStatusOut
     llm: LLMSystemStatusOut
+    embeddings: EmbeddingsStatusOut
     sandbox: SandboxStatusOut
     planner: PlannerConfigOut
 
@@ -86,6 +94,8 @@ class RuntimeConfigUpdate(BaseModel):
     llm_base_url: str | None = None
     llm_model: str | None = None
     llm_num_ctx: int | None = Field(default=None, ge=1024, le=262144)
+    embed_model: str | None = None
+    embed_base_url: str | None = None
 
 
 class RuntimeConfigOut(BaseModel):
@@ -95,3 +105,5 @@ class RuntimeConfigOut(BaseModel):
     llm_base_url: str
     llm_model: str
     llm_num_ctx: int
+    embed_model: str
+    embed_base_url: str

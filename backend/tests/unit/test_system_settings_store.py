@@ -248,3 +248,42 @@ def test_system_settings_branches_coverage(temp_system_store: SystemSettingsStor
     with patch.object(tool_registry, "get_tool", return_value=None):
         re_enabled = temp_system_store.reset_all_builtin_tools()
         assert isinstance(re_enabled, list)
+
+
+def test_system_store_embed_settings(temp_system_store: SystemSettingsStore, monkeypatch):
+    from app.config import settings
+    from app.core.data import table_vectors
+
+    monkeypatch.setattr(settings, "embed_model", "bge-m3")
+    monkeypatch.setattr(settings, "embed_base_url", "")
+
+    # Ничего не сохранено: значения из окружения.
+    assert temp_system_store.get_embed_settings() == {"model": "bge-m3", "base_url": ""}
+
+    monkeypatch.setattr(table_vectors, "_down_until", 123.0)
+    monkeypatch.setattr(table_vectors, "_columns_down_until", 456.0)
+    updated = temp_system_store.set_embed_settings(
+        model="baai/bge-m3", base_url=" http://embed-host:8000/v1/ "
+    )
+    assert updated == {"model": "baai/bge-m3", "base_url": "http://embed-host:8000/v1"}
+    assert settings.embed_model == "baai/bge-m3"
+    assert settings.embed_base_url == "http://embed-host:8000/v1"
+    # Новая модель или адрес — прежний сбой сервера забыт.
+    assert table_vectors._down_until == 0.0
+    assert table_vectors._columns_down_until == 0.0
+
+    # Пустая модель сохраняется как «выключено», а не как «не задано».
+    temp_system_store.set_embed_settings(model="", base_url="")
+    assert temp_system_store.get_embed_settings() == {"model": "", "base_url": ""}
+    assert settings.embed_model == ""
+
+    with pytest.raises(ValueError, match="должен начинаться с http:// или https://"):
+        temp_system_store.set_embed_settings(base_url="ftp://invalid")
+    # Одно поле не затирает другое.
+    temp_system_store.set_embed_settings(model="bge-m3")
+    assert temp_system_store.get_embed_settings() == {"model": "bge-m3", "base_url": ""}
+
+    # Сохранённое применяется при старте.
+    monkeypatch.setattr(settings, "embed_model", "other")
+    temp_system_store.apply_to_runtime()
+    assert settings.embed_model == "bge-m3"
