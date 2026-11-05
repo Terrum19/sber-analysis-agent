@@ -34,7 +34,8 @@
 	* scripts/eval.py (main): semantic_column_wait = True, отбор не зависит от тайминга.
 	* backend/app/core/data/semantic_select.py (rank_columns, select_columns)
 	(describe_other_columns): Параметр similarity.  Названные в вопросе колонки
-	первыми, остальные — RRF слов и смысла.  Без similarity порядок прежний.
+	первыми, остальные — RRF слов и смысла; тип колонки только разводит равные
+	баллы.  Без similarity порядок прежний.
 	* backend/app/core/agent/planner.py (StepPlanner.plan): similarity из
 	context["column_similarity"].
 	* backend/app/core/agent/orchestrator.py (_rank_columns_by_meaning): Новая.

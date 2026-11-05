@@ -255,6 +255,36 @@ def test_equal_word_scores_do_not_follow_the_table_order() -> None:
     ]
 
 
+def test_type_bonus_does_not_outvote_meaning() -> None:
+    profile = make_profile(
+        {
+            "revenue": "numeric",
+            "price": "numeric",
+            "cost": "numeric",
+            "margin": "numeric",
+            "segment": "text",
+        }
+    )
+    names = [column.name for column in profile.columns]
+    similarity = {"segment": 0.9, "revenue": 0.8, "price": 0.5, "cost": 0.4, "margin": 0.3}
+    picked = select_columns(
+        "Средняя выручка по типам клиентов",
+        names,
+        2,
+        profile,
+        titles={"revenue": "Выручка"},
+        similarity=similarity,
+    )
+    assert picked == ["revenue", "segment"]
+
+
+def test_type_breaks_ties_between_equal_fused_scores() -> None:
+    profile = make_profile({"comment": "text", "amount": "numeric", "region": "text"})
+    names = [column.name for column in profile.columns]
+    ranked = rank_columns("Сколько всего?", names, profile, None, {"region": 0.5})
+    assert ranked == ["region", "amount", "comment"]
+
+
 def test_columns_without_any_hit_keep_the_table_order() -> None:
     similarity = {"cost": 0.3}
     assert rank_columns("загадка", WIDE, None, None, similarity) == [
