@@ -1027,9 +1027,25 @@ class AgentOrchestrator:
             logger.exception("связанные таблицы %s не прочитаны", table)
             return []
 
+    async def _rank_columns_by_meaning(self, question: str, context: dict) -> None:
+        """Близость вопроса к колонкам (эмбеддинги) — в контекст планировщика, если включено (#108)."""
+        if not (settings.embed_model and settings.semantic_column_embeddings):
+            return
+        if context.get("profile") is None or context.get("datasource") is None:
+            return
+        context["column_similarity"] = await self.vectors.column_similarity(
+            context["datasource"],
+            clarified(question, context.get("clarifications") or []),
+            context.get("columns", []),
+            context["profile"],
+            context.get("titles"),
+            context.get("descriptions"),
+        )
+
     async def _plan(self, question: str, context: dict) -> ResearchPlan:
         """План от планировщика; невалидный и после переспроса — уточнение у пользователя."""
         started_at = time.perf_counter()
+        await self._rank_columns_by_meaning(question, context)
         try:
             plan = await self.planner.plan(question, context)
         except PlanInvalid as exc:

@@ -47,6 +47,7 @@ def _vector(text: str) -> list[float]:
 def embed_model(monkeypatch):
     monkeypatch.setattr(settings, "embed_model", "bge-m3")
     monkeypatch.setattr(table_vectors, "_down_until", 0.0)
+    table_vectors._too_wide.clear()
 
 
 @pytest.fixture
@@ -151,3 +152,124 @@ def test_meaning_breaks_a_tie_of_words_without_a_table(db) -> None:
         "Заказы покупателей": "orders",
         "Температура по дням": "weather",
     }
+
+
+# --- вектора колонок (#108)
+
+
+def _stats(name: str, **fields):
+    from app.core.data.profiling import ColumnStats
+
+    return ColumnStats(name=name, dtype="", kind=fields.pop("kind", "text"), **fields)
+
+
+def test_column_text_skips_codes_without_a_name_or_description() -> None:
+    assert table_vectors.column_text("Q1A") is None
+    assert table_vectors.column_text("VCL3") is None
+    assert table_vectors.column_text("Q1A", title="Тревожность") == "Q1A\nТревожность"
+    assert table_vectors.column_text("Q1A", description="Я часто нервничаю") is not None
+    assert table_vectors.column_text("order_date") == "order date"
+
+
+def test_column_text_takes_frequent_values_of_categories_only() -> None:
+    values = [{"value": "Электроника", "count": 3}, {"value": "Одежда", "count": 2}]
+    category = _stats("category", top_values=values)
+    assert table_vectors.column_text("category", stats=category) == (
+        "category\nЭлектроника, Одежда"
+    )
+    # Уникальные строки с множеством значений — ключи или свободный текст.
+    free = _stats("comment", top_values=values, is_unique=True, distinct=500)
+    assert table_vectors.column_text("comment", stats=free) == "comment"
+    numeric = _stats("amount", kind="numeric", top_values=values)
+    assert table_vectors.column_text("amount", stats=numeric) == "amount"
+
+
+def test_column_vectors_are_cached_per_column(db) -> None:
+    client = FakeEmbeddings()
+    vectors = TableVectors(db, client)
+    columns = ["order_id", "total", "created"]
+    first = asyncio.run(
+        vectors.column_similarity("orders", "сколько заказов", columns, None, {"total": "Выручка"})
+    )
+    assert set(first) == {"order_id", "total", "created"}
+    assert first["total"] > first["created"]
+    assert len(client.calls[0]) == 3
+
+    # Тот же вопрос и те же колонки: ни одного нового запроса.
+    asyncio.run(
+        vectors.column_similarity("orders", "сколько заказов", columns, None, {"total": "Выручка"})
+    )
+    assert len(client.calls) == 2
+
+    # Новое название одной колонки — новый вектор только у неё.
+    asyncio.run(
+        vectors.column_similarity("orders", "сколько заказов", columns, None, {"total": "Сумма"})
+    )
+    assert client.calls[2] == ["total\nСумма"]
+
+
+def test_column_vectors_are_recomputed_for_a_new_model(db, monkeypatch) -> None:
+    client = FakeEmbeddings()
+    ask = ("orders", "заказы", ["order_id", "total"], None, None)
+    asyncio.run(TableVectors(db, client).column_similarity(*ask))
+    monkeypatch.setattr(settings, "embed_model", "other-model")
+    asyncio.run(TableVectors(db, client).column_similarity(*ask))
+    assert client.calls[2] == ["order id", "total"]
+
+
+def test_column_vectors_go_in_batches(db, monkeypatch) -> None:
+    client = FakeEmbeddings()
+    columns = [f"metric_{index}" for index in range(100)]
+    found = asyncio.run(
+        TableVectors(db, client).column_similarity("orders", "выручка", columns, None, None)
+    )
+    assert len(found) == 100
+    sizes = [len(call) for call in client.calls]
+    assert sizes == [32, 32, 32, 4, 1]
+
+
+def test_columns_without_text_are_not_embedded(db) -> None:
+    client = FakeEmbeddings()
+    vectors = TableVectors(db, client)
+    columns = ["Q1A", "revenue", "VCL3"]
+    found = asyncio.run(
+        vectors.column_similarity("orders", "выручка", columns, None, {"VCL3": "Выручка"})
+    )
+    assert set(found) == {"revenue", "VCL3"}
+    assert client.calls[0] == ["revenue", "VCL3\nВыручка"]
+    only_codes = asyncio.run(vectors.column_similarity("orders", "выручка", ["Q1A"], None, None))
+    assert only_codes == {}
+
+
+def test_too_wide_table_is_left_to_words(db, caplog) -> None:
+    client = FakeEmbeddings()
+    columns = [f"metric_{index}" for index in range(table_vectors.COLUMN_VECTORS_MAX + 1)]
+    for _ in range(2):
+        found = asyncio.run(
+            TableVectors(db, client).column_similarity("orders", "выручка", columns, None, None)
+        )
+        assert found == {}
+    assert client.calls == []
+    assert len([r for r in caplog.records if "колонок (больше" in r.message]) == 1
+
+
+def test_column_embedding_failure_is_not_raised(db) -> None:
+    found = asyncio.run(
+        TableVectors(db, FakeEmbeddings(failing=True)).column_similarity(
+            "orders", "заказы", ["total"], None, None
+        )
+    )
+    assert found == {}
+    # Сервер в простое: выбор таблицы его тоже не спрашивает.
+    client = FakeEmbeddings()
+    assert asyncio.run(TableVectors(db, client).similarity("погода")) == {}
+    assert client.calls == []
+
+
+def test_question_is_embedded_once_for_tables_and_columns(db) -> None:
+    client = FakeEmbeddings()
+    vectors = TableVectors(db, client)
+    asyncio.run(vectors.similarity("А погода?"))
+    asyncio.run(vectors.column_similarity("weather", "А погода?", ["temp_c"], None, None))
+    asked = [call for call in client.calls if call == ["А погода?"]]
+    assert len(asked) == 1

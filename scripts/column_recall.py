@@ -13,10 +13,13 @@
   top5+titles    — то же, но в паспорте есть русские названия колонок;
   prompt         — что реально видит планировщик в текущем коде
                    (describe_columns + список остальных колонок, если он есть);
-  prompt+titles  — то же с названиями колонок из паспорта.
+  prompt+titles  — то же с названиями колонок из паспорта;
+  top5+titles+embeddings — как top5+titles, плюс близость вопроса к колонкам по смыслу
+                   (#108); нужен EMBED_MODEL и сервер эмбеддингов, иначе режим пропускается.
 """
 
 import argparse
+import asyncio
 import random
 import sys
 from datetime import date, timedelta
@@ -198,7 +201,25 @@ def visible_in_prompt(text: str, columns: list[str]) -> set[str]:
     return {name for name in columns if name in text}
 
 
-def evaluate(profile, columns, verbose: bool) -> None:
+def meaning_of(db, table: str, profile, columns) -> dict[str, dict[str, float]] | None:
+    """Близость каждого вопроса к колонкам; None — модели эмбеддингов нет или сервер молчит."""
+    if not settings.embed_model:
+        print("top5+titles+embeddings: пропущен, EMBED_MODEL не задан")
+        return None
+    from app.core.data.table_vectors import TableVectors
+
+    vectors = TableVectors(db)
+    found = {
+        question: asyncio.run(vectors.column_similarity(table, question, columns, profile, TITLES))
+        for question, _, _ in QUESTIONS
+    }
+    if not all(found.values()):
+        print("top5+titles+embeddings: пропущен, сервер эмбеддингов не ответил")
+        return None
+    return found
+
+
+def evaluate(profile, columns, verbose: bool, meaning=None) -> None:
     def prompt_text(question: str, titles: dict | None = None, rank: bool = False) -> str:
         top = select_columns(question, columns, profile=profile, titles=titles)
         text = describe_columns(top, profile, titles=titles)
@@ -220,11 +241,15 @@ def evaluate(profile, columns, verbose: bool) -> None:
             prompt_text(question, TITLES, rank=True), columns
         ),
     }
+    if meaning:
+        modes["top5+titles+embeddings"] = lambda q: set(
+            select_columns(q, columns, profile=profile, titles=TITLES, similarity=meaning[q])
+        )
     sizes = [len(prompt_text(q)) for q, _, _ in QUESTIONS]
     print(f"Блок колонок в промпте: в среднем {sum(sizes) // len(sizes)} символов")
     kinds = sorted({kind for _, kind, _ in QUESTIONS})
     print(f"Колонок в таблице: {len(columns)}, top_k={settings.semantic_top_k}")
-    header = f"{'режим':<19}" + "".join(f"{k:>7}" for k in kinds) + f"{'всего':>9}"
+    header = f"{'режим':<24}" + "".join(f"{k:>7}" for k in kinds) + f"{'всего':>9}"
     print(header)
     for mode, pick in modes.items():
         hits = {k: [0, 0] for k in kinds}
@@ -237,7 +262,7 @@ def evaluate(profile, columns, verbose: bool) -> None:
                 misses.append((question, sorted(pick(question))[:8]))
         total = sum(h[0] for h in hits.values())
         print(
-            f"{mode:<19}"
+            f"{mode:<24}"
             + "".join(f"{h[0]:>4}/{h[1]:<2}" for h in hits.values())
             + f"{total:>6}/{len(QUESTIONS)}"
         )
@@ -257,7 +282,7 @@ def main() -> None:
         profile = profile_table(db, table)
         columns = [column.name for column in profile.columns]
         print(f"\nТаблица {table}")
-        evaluate(profile, columns, args.verbose)
+        evaluate(profile, columns, args.verbose, meaning_of(db, table, profile, columns))
 
 
 if __name__ == "__main__":
