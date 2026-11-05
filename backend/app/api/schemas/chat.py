@@ -138,6 +138,7 @@ class PlanStepOut(BaseModel):
     purpose: str = ""
     input: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+    is_custom: bool | None = None
 
 
 class ResultColumn(BaseModel):
@@ -184,6 +185,7 @@ class ProgressPayload(BaseModel):
     status: Literal["started", "finished", "failed", "fixing"]
     step_id: int | None = None
     tool: str | None = None
+    is_custom: bool | None = None
     purpose: str | None = None
     total_steps: int | None = None
     elapsed_ms: int | None = None

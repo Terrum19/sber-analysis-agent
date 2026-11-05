@@ -11,6 +11,7 @@ import re
 from app.config import settings
 from app.core.agent.quality_fixes import select_tools
 from app.core.llm.client import LLMClient
+from app.core.system.store import get_system_store
 
 logger = logging.getLogger(__name__)
 from app.core.agent.step_executor import tool_kind
@@ -356,6 +357,9 @@ def _without_refs(value: object) -> object:
 def validate_plan(plan: ResearchPlan, known_steps: int = 0) -> list[str]:
     """Проверить шаги до выполнения: инструмент, аргументы, ссылки на шаги (и у плиток)."""
     errors: list[str] = []
+    max_steps = get_system_store().get_agent_max_steps()
+    if len(plan.steps) > max_steps:
+        errors.append(f"план содержит {len(plan.steps)} шагов, максимум разрешено {max_steps}")
     seen = set(range(known_steps))
     for step in plan.steps:
         errors.extend(_validate_step(step, seen))

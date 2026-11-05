@@ -34,6 +34,8 @@ import InsightsView from "@/components/insights/InsightsView";
 import { buildInsights } from "@/lib/insights";
 import { translate } from "@/i18n/useT";
 import ChartTypePicker from "@/components/canvas/ChartTypePicker";
+import TileEditPanel from "@/components/canvas/TileEditPanel";
+import { useTileEdit } from "@/hooks/useTileEdit";
 import ItemActionMenu from "@/components/layout/ItemActionMenu";
 import { useChartTypeChange } from "@/hooks/useChartTypeChange";
 import { useOpenArtifact } from "@/hooks/useOpenArtifact";
@@ -56,7 +58,6 @@ export default function Canvas({ sessionId }: Props) {
   const [isExporting, setIsExporting] = useState<"xlsx" | "pdf" | null>(null);
   const [menu, setMenu] = useState<{ index: number; rect: DOMRect } | null>(null);
   const [addTo, setAddTo] = useState<DashboardTileType | null>(null);
-  const setCanvasOpen = useUiStore((s) => s.setCanvasOpen);
   const tr = useT();
   const zoom = useUiStore((s) => s.zoom);
   const openArtifact = useOpenArtifact();
@@ -240,6 +241,16 @@ export default function Canvas({ sessionId }: Props) {
       setSaveState("error", err);
     }
   }
+
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy: editBusy } = useTileEdit({
+    dashboardId: dashboardId,
+    tiles: displayTiles,
+    onTilesChange: (nextTiles) => writeTiles(nextTiles),
+    onNotify: (msg) => {
+      setSaveStatus(msg);
+      setTimeout(() => setSaveStatus(null), 3500);
+    },
+  });
 
   const {
     pickerState,
@@ -474,8 +485,8 @@ export default function Canvas({ sessionId }: Props) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-graphite-800 bg-graphite-900 text-graphite-100">
-      {/* Шапка панели (как боковые панели Claude Code): название, действия, закрыть */}
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-graphite-800 pl-3.5 pr-1.5">
+      {/* Шапка панели: название и действия */}
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-graphite-800 pl-3.5 pr-2.5">
         <Icon name="layout" className="shrink-0 text-graphite-400" />
         <div className="min-w-0 flex-1">
           {isEditing ? (
@@ -483,6 +494,9 @@ export default function Canvas({ sessionId }: Props) {
               type="text"
               value={dashboardTitle}
               onChange={(e) => setDashboardTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") handleCancelEdit();
+              }}
               className="w-full max-w-[260px] rounded-md border border-graphite-600 bg-graphite-950 px-2 py-0.5 text-[13px] text-graphite-50 outline-none focus:border-graphite-400"
             />
           ) : (
@@ -536,8 +550,6 @@ export default function Canvas({ sessionId }: Props) {
               )}
             </span>
           )}
-          <ZoomControl />
-          <span className="mx-1 h-4 w-px bg-graphite-800" />
           <button
             onClick={handleRecalculate}
             disabled={isRecalculating}
@@ -552,31 +564,44 @@ export default function Canvas({ sessionId }: Props) {
             <button
               onClick={() => setExportMenuOpen((prev) => !prev)}
               disabled={isExporting !== null}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition disabled:opacity-50"
+              className="flex h-7 items-center gap-1 rounded-md px-1.5 text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition disabled:opacity-50"
               title={isExporting ? tr("canvas.exporting") : tr("canvas.export")}
             >
-              <Icon name="download" />
+              <Icon name="fileText" size={15} />
+              <Icon name="chevronDown" size={11} className="opacity-60" />
             </button>
             {exportMenuOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1 w-40 rounded-lg border border-graphite-700 bg-graphite-850 p-1 shadow-2xl">
-                <button
-                  onClick={() => handleExport("xlsx")}
-                  disabled={!hasResultTable || isExporting !== null}
-                  title={!hasResultTable ? tr("canvas.exportNoTable") : undefined}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] text-graphite-200 hover:bg-graphite-700 transition disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span>{tr("canvas.exportXlsx")}</span>
-                  {isExporting === "xlsx" && <Icon name="refresh" size={12} className="animate-spin text-graphite-400" />}
-                </button>
-                <button
-                  onClick={() => handleExport("pdf")}
-                  disabled={isExporting !== null || displayTiles.length === 0}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] text-graphite-200 hover:bg-graphite-700 transition disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span>{tr("canvas.exportPdf")}</span>
-                  {isExporting === "pdf" && <Icon name="refresh" size={12} className="animate-spin text-graphite-400" />}
-                </button>
-              </div>
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setExportMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-graphite-700 bg-graphite-850 p-1 shadow-2xl">
+                  <button
+                    onClick={() => handleExport("xlsx")}
+                    disabled={!hasResultTable || isExporting !== null}
+                    title={!hasResultTable ? tr("canvas.exportNoTable") : undefined}
+                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] text-graphite-200 hover:bg-graphite-700 transition disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon name="chartTable" size={13} className="text-good" />
+                      <span>{tr("canvas.exportXlsx")}</span>
+                    </span>
+                    {isExporting === "xlsx" && <Icon name="refresh" size={12} className="animate-spin text-graphite-400" />}
+                  </button>
+                  <button
+                    onClick={() => handleExport("pdf")}
+                    disabled={isExporting !== null || displayTiles.length === 0}
+                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] text-graphite-200 hover:bg-graphite-700 transition disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon name="fileText" size={13} className="text-sky-400" />
+                      <span>{tr("canvas.exportPdf")}</span>
+                    </span>
+                    {isExporting === "pdf" && <Icon name="refresh" size={12} className="animate-spin text-graphite-400" />}
+                  </button>
+                </div>
+              </>
             )}
           </div>
 
@@ -600,34 +625,14 @@ export default function Canvas({ sessionId }: Props) {
               </button>
             </>
           ) : (
-            <div className="flex items-center gap-0.5">
-              <button
-                onClick={handleSave}
-                disabled={isSaving}
-                className="flex h-7 items-center gap-1 rounded-md px-2 text-graphite-300 hover:bg-graphite-800 hover:text-graphite-100 transition disabled:opacity-50 text-[12px]"
-                title={tr("canvas.save")}
-              >
-                <Icon name="save" size={13} className={isSaving ? "animate-spin" : ""} />
-                <span>{isSaving ? tr("canvas.saving") : tr("canvas.save")}</span>
-              </button>
-              <button
-                onClick={handleStartEdit}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition"
-                title={tr("canvas.edit")}
-              >
-                <Icon name="pencil" />
-              </button>
-            </div>
+            <button
+              onClick={handleStartEdit}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition"
+              title={tr("canvas.edit")}
+            >
+              <Icon name="pencil" />
+            </button>
           )}
-
-          <span className="mx-1 h-4 w-px bg-graphite-800" />
-          <button
-            onClick={() => setCanvasOpen(false)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition"
-            title={tr("canvas.hide")}
-          >
-            <Icon name="x" />
-          </button>
         </div>
       </div>
 
@@ -666,7 +671,8 @@ export default function Canvas({ sessionId }: Props) {
       )}
 
       {/* Основная рабочая область канваса */}
-      <div ref={bodyRef} className="flex-1 overflow-y-auto p-4 md:p-5">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <div ref={bodyRef} className="h-full overflow-y-auto p-4 md:p-5">
         {activeTab === "insights" ? (
           // Ответы чата есть и без плиток на панели
           <InsightsView sessionId={sessionId} cards={insights} />
@@ -736,6 +742,7 @@ export default function Canvas({ sessionId }: Props) {
                           onOpen={() => openArtifact(tile, sessionId, dashboardId ?? undefined)}
                           onElaborate={(selection) => handleElaborate(tile, selection)}
                           onChangeChartType={(rect) => openPicker(i, rect)}
+                          onEditChart={(rect) => openEdit(i, rect)}
                           onMenu={(rect) => setMenu({ index: i, rect })}
                           onAddToDashboards={() => setAddTo(tile)}
                         />
@@ -792,6 +799,7 @@ export default function Canvas({ sessionId }: Props) {
                         onElaborate={(selection) => handleElaborate(tile, selection)}
                         onAddToDashboards={() => setAddTo(tile)}
                         onChangeChartType={(rect) => openPicker(origIdx, rect)}
+                        onEditChart={(rect) => openEdit(origIdx, rect)}
                       />
                     </div>
                   );
@@ -799,6 +807,14 @@ export default function Canvas({ sessionId }: Props) {
             </div>
           )
         ) : null}
+        </div>
+
+        {/* Плавающий зум в правом нижнем углу (как в Miro / Figma) */}
+        {activeTab !== "insights" && (
+          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex items-center rounded-lg border border-graphite-700/80 bg-graphite-900/90 p-0.5 shadow-xl backdrop-blur-md">
+            <ZoomControl />
+          </div>
+        )}
       </div>
 
       {/* Меню действий плитки (fixed, вне скролла канваса) */}
@@ -830,6 +846,18 @@ export default function Canvas({ sessionId }: Props) {
       )}
 
       {/* Поповер выбора типа графика */}
+      {editState && displayTiles[editState.tileIndex] && (
+        <TileEditPanel
+          key={editState.tileIndex}
+          tile={displayTiles[editState.tileIndex]}
+          anchorRect={editState.anchorRect}
+          busy={editBusy}
+          onApply={(edit) => void applyEdit(editState.tileIndex, { edit })}
+          onReset={() => void applyEdit(editState.tileIndex, { reset: true })}
+          onPreview={(edit) => previewEdit(editState.tileIndex, edit)}
+          onClose={closeEdit}
+        />
+      )}
       {pickerState && displayTiles[pickerState.tileIndex] && (
         <ChartTypePicker
           anchorRect={pickerState.anchorRect}

@@ -133,6 +133,13 @@ class LLMClient:
             settings.llm_temperature,
         )
 
+    @classmethod
+    def reset_runtime_clients(cls) -> None:
+        """Сбросить глобальные закэшированные модели при изменении настроек."""
+        from app.core.llm import ollama_setup
+
+        ollama_setup._active_model = None
+
     def _log_failure(self, error: Exception, elapsed: float) -> None:
         logger.error(
             "LLM %s: сбой (%s) %s, ждали %.1f с: %s",

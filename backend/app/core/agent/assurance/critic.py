@@ -76,8 +76,17 @@ def settle(review: Review, round: int = 1) -> Review:
         verdict = "caveat"
     if verdict == "fix_insight" and not issues:
         verdict = "ok"
+    # Не та метрика переформулировкой вывода не чинится — нужен новый план (сессия 04.11).
+    if verdict == "fix_insight" and any(
+        issue.check == "metric" and issue.severity == "material" for issue in issues
+    ):
+        verdict = "replan"
     # Замечание к ответу, метрике или числам при «ok» — вывод неверен, а не «в порядке» (eval 31.10).
     if verdict == "ok" and any(issue.check in WRONG_ANSWER for issue in issues):
+        verdict = "fix_insight"
+    # Неверная формулировка вывода (claims) лечится переписыванием, а не оговоркой:
+    # иначе неверный заголовок остаётся в ответе (F-19 тест, 04.11).
+    if verdict == "caveat" and any(issue.check == "claims" for issue in issues):
         verdict = "fix_insight"
     if round > 1 and verdict in REPAIRS:
         verdict = "caveat"

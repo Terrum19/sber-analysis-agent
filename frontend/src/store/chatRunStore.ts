@@ -209,6 +209,11 @@ export function startRun(
     if (review && review.finished_at === undefined) setReview(closeReview(review));
   };
   const reviewState = () => review ?? startReview(progress?.steps.map((step) => step.step_id) ?? []);
+  // Черновой ответ (revision 0) приходит только в режиме «Проверка»: карточка проверки
+  // встаёт сразу под ним, пока агент выбирает график и критик ещё не начал (F-19)
+  const openDraftReview = (data: { revision?: number }) => {
+    if (data.revision === 0 && !review) setReview(startReview(progress?.steps.map((step) => step.step_id) ?? [], true));
+  };
   // Дашборд хода в режиме дашборда: после done открываем его вкладку
   let builtDashboardId: string | null = null;
   let chartTileId: string | null = null;
@@ -392,11 +397,13 @@ export function startRun(
           answerDetails = details.filter((d: unknown): d is string => typeof d === "string");
         }
         // streamed — текст уже в ленте кусками, поля нужны только для копирования и PDF
-        if (data.streamed) return;
-        if (typeof headline === "string" && headline) appendText(headline);
-        if (answerDetails.length > 0) {
-          appendText("\n\n" + answerDetails.map((d: string) => `- ${d}`).join("\n"));
+        if (!data.streamed) {
+          if (typeof headline === "string" && headline) appendText(headline);
+          if (answerDetails.length > 0) {
+            appendText("\n\n" + answerDetails.map((d: string) => `- ${d}`).join("\n"));
+          }
         }
+        openDraftReview(data);
       } else if (event.type === "chart") {
         answerStarted = false;
         const revisedChart = revise(event.data ?? {}, chartIds);
@@ -432,6 +439,12 @@ export function startRun(
           content: chartData.caption ? t("chat.chartDoneNamed", { name: chartData.caption }) : t("chat.chartDone"),
           chart: chartData,
         });
+        if (review && chartData.revision === 0) {
+          // Черновой график — часть чернового ответа: карточка проверки опускается под него
+          review = { ...review, preparing: false };
+          store.removeMessage(reviewId, sessionId);
+          addMessage({ id: reviewId, role: "agent", content: "", review });
+        }
       } else if (event.type === "dashboard") {
         answerStarted = false;
         const dashData = (event.data || (event as any)) as DashboardEvent["data"];

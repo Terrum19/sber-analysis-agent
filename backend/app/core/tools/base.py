@@ -212,6 +212,7 @@ class BaseTool(ABC):
     description: str = ""
     kind: ToolKind = "transform"
     Args: type[ToolArgs] = NoArgs
+    is_custom: bool = False
 
     def parse_args(
         self, columns: list[Any] | None = None, arguments: dict[str, Any] | None = None
@@ -239,9 +240,14 @@ class BaseTool(ABC):
                 f"expected {self.signature()}"
             ) from exc
 
+    _enabled: bool = True
+
     def enabled(self) -> bool:
         """Доступен ли тул сейчас; выключенный реестр не выдаёт и не показывает."""
-        return True
+        return self._enabled
+
+    def set_enabled(self, val: bool) -> None:
+        self._enabled = val
 
     def run(
         self, db, input_table: str, columns: list[Any] | None = None, /, **arguments: Any

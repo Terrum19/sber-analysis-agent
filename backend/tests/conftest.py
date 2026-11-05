@@ -1,4 +1,8 @@
 import logging
+import os
+
+os.environ.setdefault("NO_PROXY", "*")
+os.environ.setdefault("no_proxy", "*")
 
 import pytest
 
@@ -42,6 +46,40 @@ def _restore_root_logging():
     logging_setup._installed_handlers.clear()
     root.handlers[:] = saved_handlers
     root.setLevel(saved_level)
+
+
+@pytest.fixture(autouse=True)
+def _restore_global_state():
+    """Изоляция глобального состояния (реестр инструментов и настройки).
+
+    Предотвращает утечку отключённых встроенных инструментов, кастомных инструментов
+    и мутированных системных настроек между тестами.
+    """
+    saved_agent_max_steps = settings.agent_max_steps
+    saved_llm_base_url = settings.llm_base_url
+    saved_llm_model = settings.llm_model
+    saved_llm_num_ctx = settings.llm_num_ctx
+    saved_allow_unsafe = settings.allow_unsafe_python_fallback
+
+    yield
+
+    settings.agent_max_steps = saved_agent_max_steps
+    settings.llm_base_url = saved_llm_base_url
+    settings.llm_model = saved_llm_model
+    settings.llm_num_ctx = saved_llm_num_ctx
+    settings.allow_unsafe_python_fallback = saved_allow_unsafe
+
+    from app.core.tools.registry import tool_registry
+    from app.core.tools.store import BUILTIN_TOOL_NAMES
+
+    for name in BUILTIN_TOOL_NAMES:
+        tool = tool_registry.get_tool(name)
+        if tool is not None:
+            tool.set_enabled(True)
+
+    for name, tool in list(tool_registry.all_tools().items()):
+        if name not in BUILTIN_TOOL_NAMES and getattr(tool, "is_custom", False):
+            tool_registry.unregister(name)
 
 
 @pytest.fixture

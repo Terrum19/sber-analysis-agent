@@ -27,6 +27,41 @@ const config: Config = {
         bad: themed("bad"),
         kpi: themed("kpi"),
         danger: themed("danger"),
+        // Палитра групп вкладок: bg-tab-blue, text-tab-blue, border-tab-blue/40,
+        // bg-tab-blue/15. Значения — в globals.css, отдельные для каждой темы.
+        tab: Object.fromEntries(
+          ["slate", "blue", "green", "amber", "rose", "violet", "cyan", "orange"].map((name) => [
+            name,
+            themed(`tab-${name}`),
+          ]),
+        ),
+      },
+      // Анимации появления/ухода вкладки и группы вкладок.
+      // Ширину вкладки анимация берёт из --tab-w (его ставит компонент инлайном),
+      // при отсутствии переменной — 220px.
+      keyframes: {
+        "tab-in": {
+          from: { opacity: "0", transform: "scale(0.96) translateY(2px)", maxWidth: "0px" },
+          to: { opacity: "1", transform: "scale(1) translateY(0)", maxWidth: "var(--tab-w, 220px)" },
+        },
+        "tab-out": {
+          from: { opacity: "1", transform: "scale(1) translateY(0)", maxWidth: "var(--tab-w, 220px)" },
+          to: { opacity: "0", transform: "scale(0.96) translateY(2px)", maxWidth: "0px" },
+        },
+        "group-in": {
+          from: { opacity: "0", transform: "translateX(-4px)" },
+          to: { opacity: "1", transform: "translateX(0)" },
+        },
+        "group-out": {
+          from: { opacity: "1", transform: "translateX(0)" },
+          to: { opacity: "0", transform: "translateX(-4px)" },
+        },
+      },
+      animation: {
+        "tab-in": "tab-in 180ms ease-out",
+        "tab-out": "tab-out 150ms ease-in forwards",
+        "group-in": "group-in 200ms ease-out",
+        "group-out": "group-out 160ms ease-in forwards",
       },
     },
   },

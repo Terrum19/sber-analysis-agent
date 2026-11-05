@@ -97,7 +97,7 @@ async def main():
         if not question or question.lower() in ("exit", "quit", "q"):
             break
 
-        print(f"\n[*] Обработка вопроса: \"{question}\"\n")
+        print(f'\n[*] Обработка вопроса: "{question}"\n')
         print("-" * 60)
 
         start = time.time()
@@ -129,6 +129,7 @@ async def main():
         except Exception as e:
             print(f"\n[ERROR] Исключение при выполнении: {e}\n")
             import traceback
+
             traceback.print_exc()
 
         elapsed = time.time() - start

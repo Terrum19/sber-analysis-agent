@@ -794,8 +794,10 @@ def invalid_plan_agent(db: DuckDBManager) -> tuple[AgentOrchestrator, CountingEx
 
 def assert_plan_clarification(exc: pytest.ExceptionInfo) -> None:
     assert exc.value.step_id == -1
-    assert "bad_tool" in exc.value.error
-    assert exc.value.suggestions == ["Переформулировать вопрос"]
+    # Пользователю — понятный текст и «Повторить»; ошибки валидатора — только в журнал (A-23).
+    assert "bad_tool" not in exc.value.error
+    assert "bad_tool" in exc.value.reason
+    assert exc.value.suggestions == ["Повторить"]
 
 
 def test_invalid_plan_asks_to_rephrase_without_executing(db: DuckDBManager) -> None:

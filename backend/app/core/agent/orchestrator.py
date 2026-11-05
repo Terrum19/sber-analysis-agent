@@ -216,13 +216,22 @@ class Execution:
     findings: dict[int, list[StepFinding]] = field(default_factory=dict)
 
 
+# Отклонённый валидатором план (A-23): вопрос понятен, ошиблась модель.
+PLAN_FAILED = "Не получилось составить план расчёта. Попробуйте ещё раз — обычно со второй попытки получается."
+RETRY = "Повторить"
+
+
 class ClarificationNeeded(Exception):
     """Исключение: шаг не прошёл после N попыток, нужен уточняющий ответ пользователя."""
 
-    def __init__(self, step_id: int, error: str, suggestions: list[str]) -> None:
+    def __init__(
+        self, step_id: int, error: str, suggestions: list[str], reason: str | None = None
+    ) -> None:
         self.step_id = step_id
         self.error = error
         self.suggestions = suggestions
+        # Причина для журнала хода («почему не получилось?»), если подробнее текста карточки.
+        self.reason = reason or error
         super().__init__(error)
 
 
@@ -250,12 +259,21 @@ def _progress_event(stage: str, status: str, **fields: object) -> dict:
     return {"type": "progress", "data": payload.model_dump(exclude_none=True)}
 
 
+def _is_tool_custom(name: str | None) -> bool:
+    if not name:
+        return False
+    tool = tool_registry.get_tool(name)
+    return getattr(tool, "is_custom", False)
+
+
 def _step_event(step: ResearchStep, status: str, **fields: object) -> dict:
+    is_custom = _is_tool_custom(step.tool)
     return _progress_event(
         "step",
         status,
         step_id=step.step_id,
         tool=step.tool,
+        is_custom=is_custom if is_custom else None,
         purpose=step.purpose,
         input=step.input,
         arguments=step.arguments,
@@ -276,6 +294,7 @@ def _plan_event(steps: list[ResearchStep]) -> dict:
                 purpose=step.purpose,
                 input=step.input,
                 arguments=step.arguments,
+                is_custom=True if _is_tool_custom(step.tool) else None,
             )
             for step in steps
         ],
@@ -430,6 +449,7 @@ class AgentOrchestrator:
         turn_id = memory.turn_id
         set_turn_id(turn_id)
         self._mark_running(turn_id)
+        tool_registry.sync_if_needed()
         logger.info("ход начат: вопрос=%r", request.question)
 
         catalog: list[str] = []
@@ -652,7 +672,7 @@ class AgentOrchestrator:
                 yield event
             question, execution = await task
         except ClarificationNeeded as exc:
-            memory.finish_turn("clarification", reason=exc.error)
+            memory.finish_turn("clarification", reason=exc.reason)
             yield {
                 "type": "clarification_needed",
                 "data": {
@@ -1013,10 +1033,14 @@ class AgentOrchestrator:
         try:
             plan = await self.planner.plan(question, context)
         except PlanInvalid as exc:
+            # Вопрос понятен — ошиблась модель (A-23): просим не переформулировать,
+            # а повторить; ошибки валидатора пользователю ничего не скажут — в лог.
+            logger.warning("план отклонён, предлагаем повтор: %s", "; ".join(exc.errors))
             raise ClarificationNeeded(
                 step_id=-1,
-                error="Не удалось составить корректный план: " + "; ".join(exc.errors),
-                suggestions=["Переформулировать вопрос"],
+                error=PLAN_FAILED,
+                suggestions=[RETRY],
+                reason="Не удалось составить корректный план: " + "; ".join(exc.errors),
             ) from exc
         logger.info("план за %.1f с: %s", time.perf_counter() - started_at, describe_plan(plan))
         return plan

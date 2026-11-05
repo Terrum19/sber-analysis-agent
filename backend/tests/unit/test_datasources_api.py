@@ -18,6 +18,7 @@ from app.config import settings
 from app.core.data import ingest, overview, schema_enrichment
 from app.core.data.connectors.base import BaseConnector
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.data.profiling import profile_table
 from app.core.memory.profile_memory import ProfileMemory
 from app.main import app
 from app.models.enrichment import ColumnEnrichment, EnrichmentBatch
@@ -35,8 +36,10 @@ def summarized(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """
     calls: list[list[str]] = []
     monkeypatch.setattr(ingest, "_summarizing", set())
+    monkeypatch.setattr(ingest, "_progress", {})
+    monkeypatch.setattr(ingest, "_sources", {})
 
-    async def summarize(db, tables, llm=None) -> None:
+    async def summarize(db, tables, llm=None, job=None) -> None:
         calls.append(list(tables))
 
     monkeypatch.setattr(ingest, "summarize", summarize)
@@ -291,7 +294,7 @@ def test_summary_is_built_after_description(client, storage, monkeypatch) -> Non
         order.append(("describe", tables))
         return {}
 
-    async def summarize(db, tables, llm=None) -> None:
+    async def summarize(db, tables, llm=None, job=None) -> None:
         order.append(("summarize", tables))
 
     monkeypatch.setattr(ingest, "describe", describe)
@@ -302,7 +305,7 @@ def test_summary_is_built_after_description(client, storage, monkeypatch) -> Non
 
 
 def test_failed_summary_does_not_fail_attach(client, storage, monkeypatch, caplog) -> None:
-    async def broken(db, tables, llm=None) -> None:
+    async def broken(db, tables, llm=None, job=None) -> None:
         raise RuntimeError("LLM упала")
 
     monkeypatch.setattr(ingest, "summarize", broken)
@@ -493,7 +496,7 @@ async def test_describe_marks_table_failed_when_enricher_raises(monkeypatch) -> 
         def __init__(self, db, llm) -> None:
             pass
 
-        async def enrich(self, table, comments=None, document=None, run=None):
+        async def enrich(self, table, comments=None, document=None, run=None, **_):
             raise LookupError(table)
 
     connector = RecordingConnector()
@@ -674,6 +677,7 @@ ORDERS_CSV = [("files", ("orders.csv", b"day,amount\n2024-01-01,10\n2024-02-01,2
 def test_table_brief_shows_summary_built_in_background(client, storage) -> None:
     assert client.post("/api/datasources/csv", files=ORDERS_CSV).status_code == 200
     brief = client.get("/api/datasources/tables/orders").json()
+    assert brief.pop("progress")["stage"] == "queued"
     assert brief == {
         "table": "orders",
         "display_name": None,
@@ -688,6 +692,8 @@ def test_table_brief_shows_summary_built_in_background(client, storage) -> None:
         "entities": [],
         "metrics": ["amount"],
         "suggested_questions": ["Что передо мной?", "Как менялась «amount» по месяцам?"],
+        "column_kinds": {"numeric": 1, "temporal": 1},
+        "column_notes": [],
     }
     db = app.dependency_overrides[get_db]()
     asyncio.run(overview.describe_dataset(db, "orders", SummaryLLM()))
@@ -758,3 +764,115 @@ def test_reattach_returns_saved_summary(client, storage) -> None:
 
 def test_table_brief_of_unknown_table(client) -> None:
     assert client.get("/api/datasources/tables/missing").status_code == 404
+
+
+def finished(table: str) -> None:
+    """Фоновое описание закончилось: заглушка summarize этапы не двигает."""
+    ingest.progress(table).finish()
+
+
+def test_attach_response_shows_queued_progress(client, storage) -> None:
+    [brief] = client.post("/api/datasources/csv", files=ORDERS_CSV).json()["profiles"]
+    assert brief["progress"]["stage"] == "queued"
+    assert brief["progress"]["error"] is None
+
+
+def test_csv_description_is_kept_with_files(client, storage, monkeypatch) -> None:
+    attach_described(client, monkeypatch, DocumentLLM())
+    [folder] = storage.iterdir()
+    assert (folder / datasources.DESCRIPTION_FILE).read_text() == "amount — сумма заказа"
+
+
+def test_retry_is_refused_while_describing(client, storage) -> None:
+    client.post("/api/datasources/csv", files=ORDERS_CSV)
+    response = client.post("/api/datasources/tables/orders/describe")
+    assert response.status_code == 409
+
+
+def test_retry_unknown_table_is_404(client, storage) -> None:
+    assert client.post("/api/datasources/tables/missing/describe").status_code == 404
+
+
+def test_retry_reruns_description_with_kept_document(
+    client, storage, monkeypatch, summarized
+) -> None:
+    attach_described(client, monkeypatch, DocumentLLM(fail=True))
+    finished("orders")
+    documents = []
+
+    async def describe(connector, db, tables, document=None, llm=None, job=None):
+        documents.append(document)
+        return {}
+
+    monkeypatch.setattr(ingest, "describe", describe)
+    ingest._sources.clear()
+    response = client.post("/api/datasources/tables/orders/describe")
+    assert response.status_code == 200
+    assert response.json()["progress"]["stage"] == "queued"
+    assert response.json()["description_status"] == "pending"
+    assert documents == ["amount — сумма заказа"]
+    assert summarized[-1] == ["orders"]
+
+
+def test_retry_without_known_source_is_409(client, storage) -> None:
+    db = app.dependency_overrides[get_db]()
+    db.execute("CREATE TABLE loose AS SELECT 1 AS id")
+    ProfileMemory(db).save_profile(profile_table(db, "loose"))
+    assert client.post("/api/datasources/tables/loose/describe").status_code == 409
+
+
+def test_brief_lists_column_kinds_and_notes(client, storage, monkeypatch) -> None:
+    attach_described(client, monkeypatch, DocumentLLM())
+    brief = client.get("/api/datasources/tables/orders").json()
+    assert brief["column_kinds"] == {"numeric": 1, "temporal": 1}
+    assert brief["column_notes"] == [
+        {"column": "day", "title": "День", "description": "дата заказа"},
+        {"column": "amount", "title": "Сумма", "description": "сумма заказа"},
+    ]
+
+
+def recorded_jobs(monkeypatch) -> list[tuple[str | None, bool]]:
+    """Документ и force переносов, которые запустил запрос."""
+    jobs = []
+
+    async def describe(connector, db, tables, document=None, llm=None, job=None):
+        jobs.append((document, job.force))
+        return {}
+
+    monkeypatch.setattr(ingest, "describe", describe)
+    return jobs
+
+
+def test_describe_again_forces_rebuild(client, storage, monkeypatch) -> None:
+    client.post("/api/datasources/csv", files=ORDERS_CSV)
+    finished("orders")
+    jobs = recorded_jobs(monkeypatch)
+    assert client.post("/api/datasources/tables/orders/describe?force=true").status_code == 200
+    assert jobs == [(None, True)]
+
+
+def test_uploaded_description_is_kept_and_described(client, storage, monkeypatch) -> None:
+    client.post("/api/datasources/csv", files=ORDERS_CSV)
+    finished("orders")
+    jobs = recorded_jobs(monkeypatch)
+    response = client.post(
+        "/api/datasources/tables/orders/description",
+        files=[("description", ("README.md", "amount — сумма".encode()))],
+    )
+    assert response.status_code == 200
+    assert response.json()["description_status"] == "pending"
+    assert jobs == [("amount — сумма", False)]
+    [folder] = storage.iterdir()
+    assert (folder / datasources.DESCRIPTION_FILE).read_text() == "amount — сумма"
+    finished("orders")
+    ingest._sources.clear()
+    client.post("/api/datasources/tables/orders/describe")
+    assert jobs[-1] == ("amount — сумма", False)
+
+
+def test_empty_uploaded_description_is_400(client, storage) -> None:
+    client.post("/api/datasources/csv", files=ORDERS_CSV)
+    response = client.post(
+        "/api/datasources/tables/orders/description", files=[("description", ("d.md", b"  "))]
+    )
+    assert response.status_code == 400

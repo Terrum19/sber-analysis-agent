@@ -22,6 +22,19 @@ import type {
   DashboardListItem,
   DashboardUpdatePayload,
 } from "@/types/dashboard";
+import type {
+  CleanTempResponse,
+  CreateToolPayload,
+  PingLLMResponse,
+  RuntimeConfig,
+  SandboxTestResponse,
+  SystemStatus,
+  TestToolPayload,
+  TestToolResponse,
+  ToolItem,
+  UpdateRuntimeConfigPayload,
+  UpdateToolPayload,
+} from "@/types/tools";
 import {
   mockAttachCsv,
   mockAttachDb,
@@ -364,6 +377,40 @@ export async function getTableBrief(table: string): Promise<TableBrief> {
   }
 }
 
+/**
+ * Описать таблицу заново: force=false — «Повторить» то, что не удалось, force=true —
+ * «Описать заново» всё. 409 — описание ещё идёт или источник не найден.
+ */
+export async function retryDescribeTable(table: string, force = false): Promise<TableBrief> {
+  if (isMockMode()) {
+    return mockBrief(table);
+  }
+  try {
+    const query = force ? "?force=true" : "";
+    const res = await fetch(`${API}/datasources/tables/${encodeURIComponent(table)}/describe${query}`, { method: "POST" });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** Документ-описание к подключённой таблице: бэкенд сохраняет его и описывает таблицу заново. */
+export async function uploadTableDescription(table: string, file: File): Promise<TableBrief> {
+  if (isMockMode()) {
+    return mockBrief(table);
+  }
+  try {
+    const body = new FormData();
+    body.append("description", file);
+    const res = await fetch(`${API}/datasources/tables/${encodeURIComponent(table)}/description`, { method: "POST", body });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
 /** PATCH /api/datasources/tables/{table}: название таблицы для пользователя; имя в SQL прежнее. */
 export async function renameTableApi(table: string, displayName: string): Promise<TableBrief> {
   if (isMockMode()) {
@@ -573,16 +620,32 @@ export function streamChat(
 /**
  * Загрузить один или несколько сырых CSV (multipart-поле files).
  * description — необязательный документ-описание данных в том же multipart.
+ * onUpload — сколько процентов файлов передано: XMLHttpRequest, потому что fetch
+ * не сообщает о ходе отправки. 100 — файлы переданы, бэкенд читает и профилирует таблицы.
  */
-export async function attachCsv(files: File[], description?: File | null): Promise<Datasource> {
+export async function attachCsv(
+  files: File[],
+  description?: File | null,
+  onUpload?: (percent: number) => void,
+): Promise<Datasource> {
   if (isMockMode()) {
     return mockAttachCsv(files);
   }
+  const body = new FormData();
+  for (const file of files) body.append("files", file);
+  if (description) body.append("description", description);
+  const res = await new Promise<Response>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API}/datasources/csv`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onUpload?.(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.upload.onload = () => onUpload?.(100);
+    xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+    xhr.onerror = () => reject(new ApiError(0, "Network error"));
+    xhr.send(body);
+  });
   try {
-    const body = new FormData();
-    for (const file of files) body.append("files", file);
-    if (description) body.append("description", description);
-    const res = await fetch(`${API}/datasources/csv`, { method: "POST", body });
     if (!res.ok) throw await parseApiError(res);
     return await res.json();
   } catch (err) {
@@ -753,6 +816,47 @@ export async function rebuildTileSpec(
   return await res.json();
 }
 
+/** Правка готового графика (F-21): пустое поле — как построил агент. */
+export interface TileEdit {
+  x?: string;
+  y?: string;
+  color?: string;
+  sort_by?: "value" | "label";
+  sort_order?: "ascending" | "descending";
+  top_n?: number;
+  filter_field?: string;
+  filter_values?: unknown[];
+  date_range?: { field: string; start?: string; end?: string };
+  aggregate?: "sum" | "mean" | "min" | "max";
+  title?: string;
+  x_title?: string;
+  y_title?: string;
+  number_format?: string;
+  /** Цвет столбца по значению серии (если есть разбивка цветом) или категории. */
+  colors?: Record<string, string>;
+  /** Прозрачность всех столбцов, 0.05–1. */
+  opacity?: number;
+  /** Прозрачность отдельных столбцов. */
+  opacities?: Record<string, number>;
+}
+
+/**
+ * Спека плитки с правкой (или без неё при reset) по её же строкам: бэкенд
+ * пересобирает её построителем без SQL и LLM, правка живёт в usermeta.edit.
+ */
+export async function editTileSpec(
+  spec: Record<string, unknown>,
+  change: { edit?: TileEdit; reset?: boolean },
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API}/dashboards/tile-spec`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ spec, ...change }),
+  });
+  if (!res.ok) throw await parseApiError(res);
+  return await res.json();
+}
+
 /** Выгрузка артефактов (Excel / PDF). */
 export interface ExportPayload {
   session_id: string;
@@ -818,6 +922,212 @@ export async function exportArtifact(
       blob,
       filename: filenameFromDisposition(res.headers.get("Content-Disposition"), fallback),
     };
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function fetchToolsApi(): Promise<ToolItem[]> {
+  if (isMockMode()) {
+    return [];
+  }
+  try {
+    const res = await fetch(`${API}/tools`);
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function createCustomToolApi(payload: CreateToolPayload): Promise<ToolItem> {
+  if (isMockMode()) {
+    throw new ApiError(400, "Mock mode does not support creating tools");
+  }
+  try {
+    const res = await fetch(`${API}/tools`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function testCustomToolApi(payload: TestToolPayload): Promise<TestToolResponse> {
+  if (isMockMode()) {
+    return { success: true, columns: ["test"], preview: [{ test: "mock" }], total_rows: 1 };
+  }
+  try {
+    const res = await fetch(`${API}/tools/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function updateCustomToolApi(name: string, payload: UpdateToolPayload): Promise<ToolItem> {
+  if (isMockMode()) {
+    throw new ApiError(400, "Mock mode does not support updating tools");
+  }
+  try {
+    const res = await fetch(`${API}/tools/${encodeURIComponent(name)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function deleteCustomToolApi(name: string): Promise<{ status: string; name: string }> {
+  if (isMockMode()) {
+    return { status: "deleted", name };
+  }
+  try {
+    const res = await fetch(`${API}/tools/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function resetBuiltinToolsApi(): Promise<{ status: string; re_enabled_count: number }> {
+  if (isMockMode()) {
+    return { status: "ok", re_enabled_count: 0 };
+  }
+  try {
+    const res = await fetch(`${API}/tools/reset-builtin`, {
+      method: "POST",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function fetchSystemStatusApi(): Promise<SystemStatus> {
+  if (isMockMode()) {
+    return {
+      llm: {
+        model: "mock-model",
+        base_url: "http://localhost:11434",
+        num_ctx: 32768,
+      },
+      storage: {
+        duckdb_path: "/data/main.duckdb",
+        duckdb_size_bytes: 1048576,
+        duckdb_size_formatted: "1.0 MB",
+        sqlite_path: "/data/sessions.sqlite",
+        sqlite_size_bytes: 262144,
+        sqlite_size_formatted: "256.0 KB",
+        active_tables_count: 1,
+        temp_tables_count: 0,
+      },
+      sandbox: {
+        installed: true,
+        runtime: "wasm",
+        memory_limit_mb: 256,
+        timeout_s: 15,
+      },
+      planner: {
+        max_steps: 10,
+        disabled_builtin_tools: [],
+      },
+    };
+  }
+  try {
+    const res = await fetch(`${API}/system/status`);
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function pingLlmApi(): Promise<PingLLMResponse> {
+  if (isMockMode()) {
+    return { status: "ok", latency_ms: 12, model: "mock-model" };
+  }
+  try {
+    const res = await fetch(`${API}/system/ping-llm`, {
+      method: "POST",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function testSandboxApi(): Promise<SandboxTestResponse> {
+  if (isMockMode()) {
+    return { status: "ok", execution_time_ms: 35, runtime: "wasm", memory_mb: 256 };
+  }
+  try {
+    const res = await fetch(`${API}/system/test-sandbox`, {
+      method: "POST",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function cleanTempTablesApi(): Promise<CleanTempResponse> {
+  if (isMockMode()) {
+    return {
+      dropped_count: 0,
+      message: "No temporary tables found",
+    };
+  }
+  try {
+    const res = await fetch(`${API}/system/clean-temp-tables`, {
+      method: "POST",
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+export async function updateRuntimeConfigApi(
+  payload: number | UpdateRuntimeConfigPayload
+): Promise<RuntimeConfig> {
+  const body = typeof payload === "number" ? { max_steps: payload } : payload;
+  if (isMockMode()) {
+    return {
+      max_steps: body.max_steps ?? 10,
+      llm_base_url: body.llm_base_url ?? "http://localhost:11434",
+      llm_model: body.llm_model ?? "mock-model",
+      llm_num_ctx: body.llm_num_ctx ?? 32768,
+    };
+  }
+  try {
+    const res = await fetch(`${API}/system/runtime-config`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
   } catch (err) {
     throw toApiError(err);
   }

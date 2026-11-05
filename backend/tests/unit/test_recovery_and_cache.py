@@ -215,7 +215,9 @@ async def test_plan_still_invalid_after_retry_is_not_executed(db) -> None:
     events = await collect(make_agent(db, llm))
 
     assert kinds(events) == ["planning:started", "planning:failed", "clarification_needed"]
-    assert "$step_9" in events[-1]["data"]["error"]
+    # Ошибки валидатора — в журнал хода, пользователю — «Повторить» (A-23).
+    assert "$step_9" not in events[-1]["data"]["error"]
+    assert events[-1]["data"]["suggestions"] == ["Повторить"]
     assert llm.prompts["ResearchStep"] == []
 
 

@@ -5,6 +5,7 @@
  * «Пропустить…» отправляет {action: "skip_step"}, остальные варианты открывают
  * поле ввода — ответ уходит свободным текстом в recovery_response.
  * Выбор данных (kind "table") — кнопка сразу отправляет название таблицы.
+ * «Повторить» (план не собрался, step_id < 0) — тот же вопрос заново, без ввода.
  */
 import { useState } from "react";
 import Icon from "@/components/ui/Icon";
@@ -16,6 +17,7 @@ interface Props {
   /** Неактивная карточка (уже ответили или задан новый вопрос) — без кнопок. */
   active: boolean;
   onSkip: () => void;
+  onRetry: () => void;
   onAnswer: (text: string) => void;
 }
 
@@ -23,7 +25,11 @@ function isSkip(suggestion: string): boolean {
   return /пропустить|skip/i.test(suggestion);
 }
 
-export default function ClarificationCard({ data, active, onSkip, onAnswer }: Props) {
+function isRetry(suggestion: string): boolean {
+  return /^(повторить|retry)$/i.test(suggestion.trim());
+}
+
+export default function ClarificationCard({ data, active, onSkip, onRetry, onAnswer }: Props) {
   const t = useT();
   const [mode, setMode] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -40,7 +46,9 @@ export default function ClarificationCard({ data, active, onSkip, onAnswer }: Pr
       <div className="flex items-start gap-2 text-graphite-100">
         <Icon name="refresh" size={14} className="mt-0.5 shrink-0 text-warn" />
         <div className="min-w-0">
-          <div className="font-medium">{t("chat.clarifyTitle")}</div>
+          <div className="font-medium">
+            {t((data.step_id ?? 0) < 0 ? "chat.planFailedTitle" : "chat.clarifyTitle")}
+          </div>
           <div className="mt-1 whitespace-pre-wrap break-words text-graphite-300">{data.error}</div>
         </div>
       </div>
@@ -54,7 +62,9 @@ export default function ClarificationCard({ data, active, onSkip, onAnswer }: Pr
                   ? onAnswer(suggestion)
                   : isSkip(suggestion)
                     ? onSkip()
-                    : setMode(suggestion)
+                    : isRetry(suggestion)
+                      ? onRetry()
+                      : setMode(suggestion)
               }
               className={`rounded-lg border px-2.5 py-1 text-xs transition ${
                 mode === suggestion

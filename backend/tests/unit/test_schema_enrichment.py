@@ -238,6 +238,42 @@ async def test_invalid_batch_does_not_stop_other_batches(db, monkeypatch, caplog
     assert "Невалидный ответ LLM" in caplog.text
 
 
+async def test_every_batch_is_saved_as_soon_as_llm_answers(db, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "enrich_batch_size", 2)
+    seen: list[list[str]] = []
+
+    def answer(columns):
+        seen.append(
+            [row.column for row in ProfileMemory(db).load_enrichment("orders") if row.title]
+        )
+        return auto_answer(columns)
+
+    reports: list[tuple[int, int]] = []
+    await SchemaEnricher(db, FakeLLM(answer)).enrich(
+        "orders", document=DOCUMENT, on_progress=lambda done, total: reports.append((done, total))
+    )
+    assert seen == [[], ["amount", "status"]]
+    assert reports == [(0, 4), (2, 4), (4, 4)]
+
+
+async def test_unchanged_columns_count_as_processed(db) -> None:
+    await SchemaEnricher(db, FakeLLM()).enrich("orders", document=DOCUMENT)
+    reports: list[tuple[int, int]] = []
+    llm = FakeLLM()
+    await SchemaEnricher(db, llm).enrich(
+        "orders", document=DOCUMENT, on_progress=lambda done, total: reports.append((done, total))
+    )
+    assert llm.calls == []
+    assert reports == [(4, 4), (4, 4)]
+
+
+async def test_force_extracts_unchanged_columns_again(db) -> None:
+    await SchemaEnricher(db, FakeLLM()).enrich("orders", document=DOCUMENT)
+    llm = FakeLLM()
+    await SchemaEnricher(db, llm).enrich("orders", document=DOCUMENT, force=True)
+    assert llm.columns() == [["amount", "status", "region", "day"]]
+
+
 async def test_unexpected_llm_error_fails_only_its_batch(db, monkeypatch, caplog) -> None:
     monkeypatch.setattr(settings, "enrich_batch_size", 2)
     replies = iter([IndexError("list index out of range"), None])

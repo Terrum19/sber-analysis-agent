@@ -24,6 +24,8 @@ import WorkspaceShell from "@/components/layout/WorkspaceShell";
 import DashboardTile from "@/components/canvas/DashboardTile";
 import AddToDashboardsDialog from "@/components/canvas/AddToDashboardsDialog";
 import ChartTypePicker from "@/components/canvas/ChartTypePicker";
+import TileEditPanel from "@/components/canvas/TileEditPanel";
+import { useTileEdit } from "@/hooks/useTileEdit";
 import Icon from "@/components/ui/Icon";
 import ZoomControl from "@/components/ui/ZoomControl";
 import ItemActionMenu from "@/components/layout/ItemActionMenu";
@@ -361,6 +363,13 @@ export default function DashboardPage({ params }: { params: { id: string } }) {
       markDirty();
     }
   }
+
+  const { editState, openEdit, closeEdit, applyEdit, previewEdit, busy: editBusy } = useTileEdit({
+    dashboardId: params.id,
+    tiles: config?.tiles ?? [],
+    onTilesChange: (newTiles) => setConfig((prev) => (prev ? { ...prev, tiles: newTiles } : prev)),
+    onNotify: (msg) => flash(msg, 4000),
+  });
 
   const {
     pickerState,
@@ -734,6 +743,7 @@ export default function DashboardPage({ params }: { params: { id: string } }) {
                           onOpen={() => openArtifact(tile, config.session_id, params.id)}
                           onElaborate={(selection) => handleElaborate(i, selection)}
                           onChangeChartType={(rect) => openPicker(i, rect)}
+                          onEditChart={(rect) => openEdit(i, rect)}
                           onMenu={(rect) => setMenu({ index: i, rect })}
                           onAddToDashboards={() => setAddTo(i)}
                           onOpenChat={chat ? () => handleOpenChat(tile) : undefined}
@@ -773,6 +783,18 @@ export default function DashboardPage({ params }: { params: { id: string } }) {
       )}
 
       {/* Поповер выбора типа графика */}
+      {editState && config.tiles[editState.tileIndex] && (
+        <TileEditPanel
+          key={editState.tileIndex}
+          tile={config.tiles[editState.tileIndex]}
+          anchorRect={editState.anchorRect}
+          busy={editBusy}
+          onApply={(edit) => void applyEdit(editState.tileIndex, { edit })}
+          onReset={() => void applyEdit(editState.tileIndex, { reset: true })}
+          onPreview={(edit) => previewEdit(editState.tileIndex, edit)}
+          onClose={closeEdit}
+        />
+      )}
       {pickerState && config.tiles[pickerState.tileIndex] && (
         <ChartTypePicker
           anchorRect={pickerState.anchorRect}

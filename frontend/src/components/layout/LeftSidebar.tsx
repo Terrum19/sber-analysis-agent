@@ -27,7 +27,8 @@ import { forgetRuns, useChatRunStore } from "@/store/chatRunStore";
 import { useArtifactStore } from "@/store/artifactStore";
 import { tabHref, useUiStore } from "@/store/uiStore";
 import { useStartSession } from "@/hooks/useStartSession";
-import { useCsvUpload } from "@/hooks/useCsvUpload";
+import CsvUploadModal from "@/components/modals/CsvUploadModal";
+import DescriptionFileField from "@/components/modals/DescriptionFileField";
 import { useSessionFileImport } from "@/hooks/useSessionFileImport";
 import { useT } from "@/i18n/useT";
 import { describeDatabase } from "@/lib/describeDatabase";
@@ -36,6 +37,7 @@ import type { DbKind } from "@/types/datasource";
 import ItemActionMenu from "./ItemActionMenu";
 import RecentDashboards from "./RecentDashboards";
 import RunDot from "./RunDot";
+import AdvancedSettingsModal from "@/components/settings/AdvancedSettingsModal";
 
 const DSN_PLACEHOLDER: Record<DbKind, string> = {
   postgres: "postgresql://analyst:pass@host:5432/db",
@@ -315,21 +317,31 @@ function DatabaseRow({
   );
 }
 
-/** Нижняя строка: тема оформления интерфейса. */
-function PreferencesBar() {
+/** Нижняя строка: расширенные настройки и тема оформления интерфейса. */
+function PreferencesBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const t = useT();
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
 
   return (
-    <div className="flex items-center justify-center border-t border-graphite-800 px-3 py-2.5">
+    <div className="flex items-center justify-between border-t border-graphite-800 px-3 py-2.5 gap-2">
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        className="flex items-center justify-center rounded-lg p-2 text-graphite-400 hover:bg-graphite-900 hover:text-graphite-100 transition shrink-0"
+        title={t("sidebar.advancedSettings")}
+        aria-label={t("sidebar.advancedSettings")}
+      >
+        <Icon name="settings" size={16} />
+      </button>
+
       <button
         type="button"
         onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-        className="flex w-full items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-graphite-300 hover:bg-graphite-900 hover:text-graphite-100 transition"
+        className="flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-graphite-300 hover:bg-graphite-900 hover:text-graphite-100 transition"
         title={theme === "dark" ? t("sidebar.themeLight") : t("sidebar.themeDark")}
       >
-        <Icon name={theme === "dark" ? "moon" : "sun"} />
+        <Icon name={theme === "dark" ? "moon" : "sun"} size={16} />
         <span>{theme === "dark" ? t("sidebar.themeDark") : t("sidebar.themeLight")}</span>
       </button>
     </div>
@@ -357,6 +369,11 @@ export default function LeftSidebar() {
 
   const dbModalOpen = useUiStore((s) => s.dbModalOpen);
   const setDbModalOpen = useUiStore((s) => s.setDbModalOpen);
+  const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
+
+  const availableTables = useMemo(() => {
+    return Array.from(new Set(databases.flatMap((d) => d.tables || [])));
+  }, [databases]);
 
   const sortedDatabases = useMemo(() => {
     return [...databases].sort((a, b) => {
@@ -459,25 +476,19 @@ export default function LeftSidebar() {
     }
   }
 
-  const {
-    fileInputRef,
-    isBusy: isCsvBusy,
-    errorMsg: csvErrorMsg,
-    handleCsvUpload,
-    openFilePicker,
-  } = useCsvUpload();
+  const setCsvModalOpen = useUiStore((s) => s.setCsvModalOpen);
   const sessionFile = useSessionFileImport();
   const sessionFileRef = useRef<HTMLInputElement>(null);
 
   const [dbKind, setDbKind] = useState<DbKind>("postgres");
   const [dsn, setDsn] = useState("");
   const [schema, setSchema] = useState("");
-  const [dbDescription, setDbDescription] = useState("");
+  const [dbDescription, setDbDescription] = useState<File | null>(null);
   const [isDbBusy, setIsDbBusy] = useState(false);
   const [dbErrorMsg, setDbErrorMsg] = useState<string | null>(null);
 
-  const isBusy = isCsvBusy || isDbBusy;
-  const errorMsg = csvErrorMsg || dbErrorMsg;
+  const isBusy = isDbBusy;
+  const errorMsg = dbErrorMsg;
 
   // Синхронизация сессий с бэкендом (с троттлингом 30 сек, чтобы не спамить при переключении вкладок)
   useEffect(() => {
@@ -521,7 +532,7 @@ export default function LeftSidebar() {
         kind: dbKind,
         dsn: dsn.trim(),
         schema: dbKind === "postgres" ? schema.trim() : undefined,
-        description: dbDescription.trim() || undefined,
+        description: (await dbDescription?.text())?.trim() || undefined,
       });
       const host = dsn.trim().split("@")[1]?.split("/")[0];
       const dbName = dsn.trim().split("/").pop()?.split("?")[0];
@@ -529,7 +540,7 @@ export default function LeftSidebar() {
       setDbModalOpen(false);
       setDsn("");
       setSchema("");
-      setDbDescription("");
+      setDbDescription(null);
       await startSession(folder);
     } catch (err: any) {
       setDbErrorMsg(err.message || t("sidebar.dbError"));
@@ -550,21 +561,7 @@ export default function LeftSidebar() {
 
       {/* Действия */}
       <div className="space-y-0.5 px-2 pb-3">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv,text/csv,.md,.txt"
-          multiple
-          hidden
-          onChange={handleCsvUpload}
-        />
-        <SidebarAction
-          icon="upload"
-          label={t("sidebar.uploadCsv")}
-          title={t("sidebar.csvHint")}
-          onClick={openFilePicker}
-          disabled={isBusy}
-        />
+        <SidebarAction icon="upload" label={t("sidebar.uploadCsv")} onClick={() => setCsvModalOpen(true)} />
         <SidebarAction
           icon="database"
           label={t("sidebar.connectDb")}
@@ -599,7 +596,9 @@ export default function LeftSidebar() {
         />
         <RecentDashboards />
         {(isBusy || sessionFile.busy) && (
-          <p className="px-2.5 pt-1 text-[11px] text-graphite-400 animate-pulse">{t("sidebar.processing")}</p>
+          <p className="px-2.5 pt-1 text-[11px] text-graphite-400 animate-pulse">
+            {isDbBusy ? t("upload.connecting") : t("sidebar.processing")}
+          </p>
         )}
         {sessionFile.error && <p className="px-2.5 pt-1 text-[11px] leading-tight text-bad">{sessionFile.error}</p>}
         {errorMsg && !dbModalOpen && <p className="px-2.5 pt-1 text-[11px] leading-tight text-bad">{errorMsg}</p>}
@@ -635,7 +634,17 @@ export default function LeftSidebar() {
         )}
       </div>
 
-      <PreferencesBar />
+      <PreferencesBar onOpenSettings={() => setAdvancedSettingsOpen(true)} />
+
+      {/* Модальное окно расширенных настроек */}
+      {advancedSettingsOpen && (
+        <AdvancedSettingsModal
+          availableTables={availableTables}
+          onClose={() => setAdvancedSettingsOpen(false)}
+        />
+      )}
+
+      <CsvUploadModal />
 
       {/* Модальное окно подключения БД */}
       {dbModalOpen && (
@@ -702,16 +711,7 @@ export default function LeftSidebar() {
                   />
                 </div>
               )}
-              <div>
-                <label className="block text-xs text-graphite-400 mb-1">{t("modal.description")}</label>
-                <textarea
-                  value={dbDescription}
-                  onChange={(e) => setDbDescription(e.target.value)}
-                  rows={3}
-                  placeholder={t("modal.descriptionHint")}
-                  className="w-full resize-y rounded-lg border border-graphite-700 bg-graphite-950 px-3 py-2 text-xs text-graphite-50 placeholder-graphite-500 outline-none focus:border-graphite-400"
-                />
-              </div>
+              <DescriptionFileField file={dbDescription} onChange={setDbDescription} disabled={isDbBusy} />
               {dbErrorMsg && (
                 <div className="rounded-lg border border-bad/30 bg-bad/10 p-2 text-xs text-bad">{dbErrorMsg}</div>
               )}
