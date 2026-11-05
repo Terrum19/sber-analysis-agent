@@ -396,6 +396,7 @@ export default function DashboardTile({
           onOpen?.();
         }
       }}
+      data-tour={isKpi ? undefined : "tile-chart"}
       className={`group relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-graphite-700/80 bg-graphite-900 shadow-sm transition-all duration-200 hover:border-graphite-600 hover:shadow-md ${
         dense ? "p-3" : "p-4"
       } ${canOpen ? "cursor-zoom-in" : ""}`}
@@ -481,7 +482,7 @@ export default function DashboardTile({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {actions && !dense && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+          {actions && !dense && <div className="flex shrink-0 items-center gap-1" data-tour="spot-export">{actions}</div>}
           {canDrill && (
             <button
               type="button"
@@ -491,6 +492,7 @@ export default function DashboardTile({
                 onElaborate?.();
               }}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition"
+              data-tour="spot-drill"
               title={t("drill.menu")}
             >
               <Icon name="sparkle" size={13} />
@@ -520,6 +522,7 @@ export default function DashboardTile({
                 onAddToDashboards();
               }}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-graphite-400 transition hover:bg-graphite-800 hover:text-graphite-100"
+              data-tour="spot-add"
               title={t("addTo.button")}
             >
               <Icon name="plus" size={13} />
@@ -536,6 +539,7 @@ export default function DashboardTile({
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition hover:bg-graphite-800 hover:text-graphite-100 ${
                 (tile.spec?.usermeta as { edit?: unknown } | undefined)?.edit ? "text-graphite-100" : "text-graphite-400"
               }`}
+              data-tour="spot-edit"
               title={t("tileEdit.open")}
               aria-label={t("tileEdit.open")}
             >
@@ -554,6 +558,7 @@ export default function DashboardTile({
               className={`flex h-6 shrink-0 items-center justify-center rounded-md text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition ${
                 dense ? "w-6" : "gap-1 px-1.5"
               }`}
+              data-tour="spot-type"
               title={t("canvas.chartType")}
               aria-label={t("canvas.chartType")}
             >
@@ -602,8 +607,9 @@ export default function DashboardTile({
                   e.stopPropagation();
                   onOpen?.();
                 }}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-graphite-500 opacity-0 transition hover:bg-graphite-800 hover:text-graphite-100 group-hover:opacity-100 focus:opacity-100"
-                title={t("artifact.open")}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md tour-reveal text-graphite-500 opacity-0 transition hover:bg-graphite-800 hover:text-graphite-100 group-hover:opacity-100 focus:opacity-100"
+                data-tour="spot-open"
+              title={t("artifact.open")}
               >
                 <Icon name="maximize" size={13} />
               </button>

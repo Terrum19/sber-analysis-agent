@@ -60,7 +60,7 @@ export default function TableSelectModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-xl border border-graphite-700 bg-graphite-900 p-5 shadow-2xl text-graphite-100 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div data-tour="table-select" className="w-full max-w-md rounded-xl border border-graphite-700 bg-graphite-900 p-5 shadow-2xl text-graphite-100 space-y-4 animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-graphite-800 pb-3">
           <div>
             <h3 className="font-semibold text-sm">{t("modal.selectTableTitle")}</h3>
