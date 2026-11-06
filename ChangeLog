@@ -1,3 +1,34 @@
+2026-11-05  thebulkapro  <saitbatalovbulat200@gmail.com>
+
+	Кнопка «Воспоминания» в сайдбаре: записи для всех сессий (F-13).
+	* backend/app/core/memory/user_memory.py: Новый.  Таблица user_memories
+	в SQLite сессий: список, добавление (тот же текст не дублируется,
+	выключенный снова включается), правка текста, вкл/выкл, удаление.
+	* backend/app/core/memory/session_memory.py (context_memories): Сначала
+	включённые воспоминания пользователя, потом записи сессии, без повторов;
+	каждого вида не больше CONTEXT_MEMORIES.  Их получают планировщик,
+	инсайт, explainer, clarify и проверка.  «Запомни …» в чате по-прежнему
+	пишет в сессию, в бандл общие записи не попадают.
+	* backend/app/api/routes/memories.py, backend/app/api/schemas/chat.py
+	(UserMemoryUpdate), backend/app/main.py: GET/POST /api/memories,
+	PATCH/DELETE /api/memories/{id}; текст другой записи — 409.
+	* backend/app/core/llm/prompts/step_planner.py, insight_summary.py,
+	explainer.py, clarify.py, backend/app/core/agent/assurance/evidence.py:
+	Блок «Воспоминания»; запись о том, как писать ответ (тон, простота),
+	инсайт и explainer выполняют в каждом ответе, план она не меняет.
+	* frontend/src/components/memories/MemoriesModal.tsx: Новый.  Окно
+	воспоминаний: добавление, переключатель, правка, удаление с
+	подтверждением.
+	* frontend/src/components/layout/LeftSidebar.tsx: Кнопка «Воспоминания»
+	под «Все дашборды» со счётчиком включённых.
+	* frontend/src/components/ui/Icon.tsx: Иконка history (часы со
+	стрелкой назад) для воспоминаний.
+	* frontend/src/api/client.ts, frontend/src/api/mockData.ts,
+	frontend/src/types/datasource.ts, frontend/src/i18n/dictionary.ts:
+	Запросы, заглушки, тип, подписи.
+	* backend/tests/unit/test_user_memories.py: Новый.
+	* backend/tests/unit/test_context_memory.py: Новый заголовок блока.
+
 2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
 
 	Модель эмбеддингов и её сервер — в расширенных настройках.

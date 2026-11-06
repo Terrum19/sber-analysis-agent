@@ -23,6 +23,8 @@
 их мало. Они лежат в своей таблице ``session_memories``, по строке на
 запись, а не в состоянии сессии: ход держит состояние до ``finish_turn`` и
 пишет его целиком, запись через API во время хода иначе затиралась бы.
+Вместе с ними в контекст идут воспоминания пользователя для всех сессий
+(F-13, ``core/memory/user_memory.py``).
 
 Ход-ответ на прошлое сообщение (``reply_to``) вместо прошлых ходов получает
 цепочку ответов: выбранный ход и его предков по ``reply_to``. План выбранного
@@ -54,6 +56,7 @@ import duckdb
 
 from app.config import settings
 from app.core.data.duckdb_manager import DuckDBManager
+from app.core.memory import user_memory
 from app.core.memory.profile_memory import ProfileMemory
 
 # Сколько ходов отдаёт поиск по истории (read_history).
@@ -624,9 +627,21 @@ class SessionMemory:
         return [{**row, "enabled": bool(row["enabled"])} for row in map(dict, rows)]
 
     def context_memories(self) -> list[str]:
-        """Тексты последних ``settings.context_memories`` включённых воспоминаний."""
+        """Тексты включённых воспоминаний для промптов хода.
+
+        Сначала воспоминания пользователя для всех сессий (F-13), потом записи
+        этой сессии; повтор текста без учёта регистра пропускается. Каждого
+        вида — не больше последних ``settings.context_memories``.
+        """
         limit = settings.context_memories
-        return [item["text"] for item in self.memories()[-limit:]] if limit else []
+        if not limit:
+            return []
+        texts = [item["text"] for item in user_memory.memories()[-limit:]]
+        texts += [item["text"] for item in self.memories()[-limit:]]
+        unique: dict[str, str] = {}
+        for text in texts:
+            unique.setdefault(text.casefold(), text)
+        return list(unique.values())
 
     def remember(self, text: str, source: str = "user") -> dict | None:
         """Добавить воспоминание и вернуть его запись; пустой текст — None.
