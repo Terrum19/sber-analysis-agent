@@ -4,6 +4,10 @@
 (раздувание контекста). Берём топ-K релевантных колонок — модель дальше
 сама решает, что использовать (см. prompts/step_planner.py).
 
+Когда задана EMBED_MODEL, к словам добавляется близость вопроса к колонкам по
+смыслу (similarity, core/data/table_vectors.py): «деньги» находят revenue.
+Колонка, названная в вопросе по имени, остаётся первой в любом случае.
+
 Для отобранных колонок describe_columns собирает выжимку паспорта: название,
 тип, описание, диапазон, частые значения. Контур замкнутый, поэтому значения из данных
 модели отдавать можно — так она видит, как реально записана категория
@@ -20,6 +24,8 @@ KIND_WEIGHT = 1
 # Слова с общим началом такой длины считаем одним словом в разных формах
 # («выручка» / «выручку», «электроника» / «электроники»).
 STEM_LENGTH = 5
+# Reciprocal Rank Fusion: вклад списка в оценку колонки — 1 / (RRF_K + ранг).
+RRF_K = 60
 # Сколько частых значений категории показать модели и до какой длины их резать.
 PROMPT_TOP_VALUES = 10
 PROMPT_VALUE_CHARS = 40
@@ -95,15 +101,17 @@ def select_columns(
     top_k: int | None = None,
     profile: TableProfile | None = None,
     titles: dict[str, str] | None = None,
+    similarity: dict[str, float] | None = None,
 ) -> list[str]:
     """Топ-K колонок: совпадение слов вопроса с именем, названием и частыми
     значениями категорий + бонус за тип.
 
     titles — человекочитаемые названия колонок из описания таблицы в паспорте:
     по ним русский вопрос находит колонки с латинскими именами («выручка» -> revenue).
+    similarity — косинус эмбеддингов вопроса и колонок; пусто — отбор только по словам.
     """
     limit = top_k or settings.semantic_top_k
-    return rank_columns(question, columns, profile, titles)[:limit]
+    return rank_columns(question, columns, profile, titles, similarity)[:limit]
 
 
 def rank_columns(
@@ -111,6 +119,7 @@ def rank_columns(
     columns: list[str],
     profile: TableProfile | None = None,
     titles: dict[str, str] | None = None,
+    similarity: dict[str, float] | None = None,
 ) -> list[str]:
     question_tokens = tokenize(question)
     wanted = preferred_kinds(question) if profile else set()
@@ -122,15 +131,51 @@ def rank_columns(
         if column.kind == "text"
     }
 
-    def score(column: str) -> int:
+    def hits(column: str) -> int:
         words = " ".join(
             [column.replace("_", " "), (titles or {}).get(column, ""), values.get(column, "")]
         )
-        hits = matches(question_tokens, tokenize(words))
-        bonus = KIND_WEIGHT if kinds.get(column) in wanted else 0
-        return TOKEN_WEIGHT * hits + bonus
+        return matches(question_tokens, tokenize(words))
 
-    return sorted(columns, key=lambda column: -score(column))
+    def bonus(column: str) -> int:
+        return KIND_WEIGHT if kinds.get(column) in wanted else 0
+
+    if not similarity:
+        return sorted(columns, key=lambda column: -(TOKEN_WEIGHT * hits(column) + bonus(column)))
+    return _fuse(
+        columns,
+        {column: hits(column) for column in columns},
+        {column: bonus(column) for column in columns},
+        similarity,
+        question_tokens,
+    )
+
+
+def _fuse(
+    columns: list[str],
+    hits: dict[str, int],
+    bonus: dict[str, int],
+    similarity: dict[str, float],
+    question_tokens: set[str],
+) -> list[str]:
+    """Порядок слов и порядок смысла вместе (RRF); названные в вопросе колонки — первыми.
+
+    В порядок слов входят только колонки с совпавшими словами, равное число
+    совпадений — равный ранг. Тип колонки (бонус за «сумму», «динамику») только
+    разводит равные итоговые баллы: иначе каждая числовая колонка получала бы
+    голос «по словам» и вытесняла из топа колонку, найденную только по смыслу.
+    """
+    pinned = [column for column in columns if column.lower() in question_tokens]
+    rest = [column for column in columns if column not in pinned]
+    matched = [column for column in rest if hits[column] > 0]
+    lexical = {c: 1 + sum(hits[o] > hits[c] for o in matched) for c in matched}
+    meaning = sorted((c for c in rest if c in similarity), key=lambda c: -similarity[c])
+    dense = {column: rank for rank, column in enumerate(meaning, start=1)}
+
+    def fused(column: str) -> float:
+        return sum(1 / (RRF_K + ranks[column]) for ranks in (lexical, dense) if column in ranks)
+
+    return [*pinned, *sorted(rest, key=lambda column: (-fused(column), -bonus[column]))]
 
 
 def describe_columns(
@@ -168,6 +213,7 @@ def describe_other_columns(
     titles: dict[str, str] | None = None,
     limit: int | None = None,
     question: str | None = None,
+    similarity: dict[str, float] | None = None,
 ) -> str:
     """Колонки вне топ-K одной строкой: имя, название и вид, без выжимки паспорта.
 
@@ -181,7 +227,7 @@ def describe_other_columns(
     kinds = {column.name: column.kind for column in profile.columns} if profile else {}
     shown = columns[:limit]
     if question and len(columns) > limit:
-        kept = set(rank_columns(question, columns, profile, titles)[:limit])
+        kept = set(rank_columns(question, columns, profile, titles, similarity)[:limit])
         shown = [name for name in columns if name in kept]
     entries = []
     for name in shown:

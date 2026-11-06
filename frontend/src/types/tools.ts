@@ -88,6 +88,13 @@ export interface LLMSystemStatus {
   num_ctx: number;
 }
 
+export interface EmbeddingsStatus {
+  /** Пустая модель — эмбеддинги выключены. */
+  model: string;
+  /** Пустой адрес — тот же сервер, что у LLM. */
+  base_url: string;
+}
+
 export interface SandboxStatus {
   installed: boolean;
   runtime: string;
@@ -103,6 +110,7 @@ export interface PlannerConfig {
 export interface SystemStatus {
   storage: StorageStatus;
   llm: LLMSystemStatus;
+  embeddings: EmbeddingsStatus;
   sandbox: SandboxStatus;
   planner: PlannerConfig;
 }
@@ -132,6 +140,8 @@ export interface RuntimeConfig {
   llm_base_url: string;
   llm_model: string;
   llm_num_ctx: number;
+  embed_model: string;
+  embed_base_url: string;
 }
 
 export interface UpdateRuntimeConfigPayload {
@@ -139,4 +149,6 @@ export interface UpdateRuntimeConfigPayload {
   llm_base_url?: string;
   llm_model?: string;
   llm_num_ctx?: number;
+  embed_model?: string;
+  embed_base_url?: string;
 }

@@ -3,7 +3,7 @@
 /**
  * Левая боковая панель:
  * 1. Загрузка CSV и подключение базы данных
- * 2. Вкладка реестра дашбордов
+ * 2. Вкладка реестра дашбордов и воспоминания для всех сессий (F-13)
  * 3. Загруженные базы данных — папки, внутри которых создаются сессии
  *    (клик по названию или «+» открывает пустое окно новой сессии)
  * 4. Внизу — переключатели темы и языка
@@ -18,6 +18,7 @@ import {
   deleteSessionApi,
   fetchDashboards,
   listSessions,
+  listUserMemories,
   renameSessionApi,
   SESSIONS_PAGE,
 } from "@/api/client";
@@ -26,6 +27,7 @@ import { useCanvasStore } from "@/store/canvasStore";
 import { forgetRuns, useChatRunStore } from "@/store/chatRunStore";
 import { useArtifactStore } from "@/store/artifactStore";
 import { tabHref, useUiStore } from "@/store/uiStore";
+import { useTourStore } from "@/store/tourStore";
 import { useStartSession } from "@/hooks/useStartSession";
 import CsvUploadModal from "@/components/modals/CsvUploadModal";
 import DescriptionFileField from "@/components/modals/DescriptionFileField";
@@ -33,11 +35,12 @@ import { useSessionFileImport } from "@/hooks/useSessionFileImport";
 import { useT } from "@/i18n/useT";
 import { describeDatabase } from "@/lib/describeDatabase";
 import Icon, { type IconName } from "@/components/ui/Icon";
-import type { DbKind } from "@/types/datasource";
+import type { DbKind, MemoryItem } from "@/types/datasource";
 import ItemActionMenu from "./ItemActionMenu";
 import RecentDashboards from "./RecentDashboards";
 import RunDot from "./RunDot";
 import AdvancedSettingsModal from "@/components/settings/AdvancedSettingsModal";
+import MemoriesModal from "@/components/memories/MemoriesModal";
 
 const DSN_PLACEHOLDER: Record<DbKind, string> = {
   postgres: "postgresql://analyst:pass@host:5432/db",
@@ -51,6 +54,7 @@ function SidebarAction({
   href,
   disabled,
   title,
+  badge,
 }: {
   icon: IconName;
   label: string;
@@ -58,6 +62,7 @@ function SidebarAction({
   href?: string;
   disabled?: boolean;
   title?: string;
+  badge?: number;
 }) {
   const className = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] text-graphite-300 hover:bg-graphite-900 hover:text-graphite-100 transition disabled:opacity-50 ${
     disabled ? "pointer-events-none opacity-50 cursor-not-allowed" : ""
@@ -66,6 +71,11 @@ function SidebarAction({
     <>
       <Icon name={icon} className="shrink-0 text-graphite-400" />
       <span className="truncate">{label}</span>
+      {badge ? (
+        <span className="ml-auto rounded-full bg-graphite-800 px-1.5 text-[11px] tabular-nums text-graphite-300">
+          {badge}
+        </span>
+      ) : null}
     </>
   );
   return href ? (
@@ -124,6 +134,7 @@ function DatabaseRow({
     }
   }
 
+  const router = useRouter();
   const startSession = useStartSession();
   const isCurrent = useSessionStore((s) => (currentSessionId ? s.sessionDatabase[currentSessionId] === database.id : false));
   const runs = useChatRunStore((s) => s.runs);
@@ -266,6 +277,7 @@ function DatabaseRow({
                       e.stopPropagation();
                       e.preventDefault();
                       const rect = e.currentTarget.getBoundingClientRect();
+                      useTourStore.getState().showHint("share");
                       setMenuAnchor((prev) =>
                         prev?.type === "session" && prev.session.id === s.id
                           ? null
@@ -310,6 +322,10 @@ function DatabaseRow({
           onClose={() => setMenuAnchor(null)}
           onTogglePin={() => togglePinSession(menuAnchor.session.id)}
           onRename={(newTitle) => void handleRenameSession(menuAnchor.session, newTitle)}
+          onShare={() => {
+            useUiStore.getState().setShareRequest(menuAnchor.session.id);
+            router.push(`/session/${menuAnchor.session.id}`);
+          }}
           onDelete={() => onDeleteSession(menuAnchor.session.id)}
         />
       )}
@@ -370,6 +386,14 @@ export default function LeftSidebar() {
   const dbModalOpen = useUiStore((s) => s.dbModalOpen);
   const setDbModalOpen = useUiStore((s) => s.setDbModalOpen);
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+
+  useEffect(() => {
+    listUserMemories()
+      .then(setMemories)
+      .catch(() => {});
+  }, []);
 
   const availableTables = useMemo(() => {
     return Array.from(new Set(databases.flatMap((d) => d.tables || [])));
@@ -560,7 +584,7 @@ export default function LeftSidebar() {
       </Link>
 
       {/* Действия */}
-      <div className="space-y-0.5 px-2 pb-3">
+      <div className="space-y-0.5 px-2 pb-3" data-tour="sidebar-data">
         <SidebarAction icon="upload" label={t("sidebar.uploadCsv")} onClick={() => setCsvModalOpen(true)} />
         <SidebarAction
           icon="database"
@@ -594,6 +618,13 @@ export default function LeftSidebar() {
           label={t("sidebar.allDashboards")}
           href="/dashboards"
         />
+        <SidebarAction
+          icon="history"
+          label={t("sidebar.memories")}
+          title={t("sidebar.memoriesHint")}
+          badge={memories.filter((m) => m.enabled).length}
+          onClick={() => setMemoriesOpen(true)}
+        />
         <RecentDashboards />
         {(isBusy || sessionFile.busy) && (
           <p className="px-2.5 pt-1 text-[11px] text-graphite-400 animate-pulse">
@@ -615,6 +646,7 @@ export default function LeftSidebar() {
           cachedSidebarScrollTop = e.currentTarget.scrollTop;
         }}
         className="flex-1 overflow-y-auto px-2 pb-3"
+        data-tour="sidebar-dbs"
       >
         <span className="block px-2.5 pb-1.5 text-[11px] font-medium text-graphite-500">{t("sidebar.databases")}</span>
         {sortedDatabases.length === 0 ? (
@@ -642,6 +674,10 @@ export default function LeftSidebar() {
           availableTables={availableTables}
           onClose={() => setAdvancedSettingsOpen(false)}
         />
+      )}
+
+      {memoriesOpen && (
+        <MemoriesModal items={memories} onItemsChange={setMemories} onClose={() => setMemoriesOpen(false)} />
       )}
 
       <CsvUploadModal />

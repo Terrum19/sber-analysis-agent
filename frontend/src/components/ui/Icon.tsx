@@ -6,6 +6,7 @@ import type { SVGProps } from "react";
 const PATHS = {
   plus: "M12 5v14M5 12h14",
   chevronRight: "m9 6 6 6-6 6",
+  history: "M4.6 16.3A8.5 8.5 0 1 0 6 6L3.5 8.5M3.5 4.5v4h4M12 7.5V12h4",
   chevronDown: "m6 9 6 6 6-6",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   folderOpen: "M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1M3 7v10a2 2 0 0 0 2 2h12l3.5-7.5A1 1 0 0 0 19.6 10H7.4a1 1 0 0 0-.9.6L3 17",

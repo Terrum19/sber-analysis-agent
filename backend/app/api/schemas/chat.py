@@ -74,6 +74,19 @@ class MemoryUpdate(BaseModel):
     enabled: bool
 
 
+class UserMemoryUpdate(BaseModel):
+    """Тело PATCH /memories/{memory_id}: новый текст и/или флаг, хотя бы одно (иначе 422)."""
+
+    text: MemoryText | None = None
+    enabled: bool | None = None
+
+    @model_validator(mode="after")
+    def require_field(self) -> Self:
+        if self.text is None and self.enabled is None:
+            raise ValueError("Нужно указать text или enabled.")
+        return self
+
+
 class MemoryOut(BaseModel):
     """Воспоминание сессии (#197): выключенное не идёт в контекст планировщика и инсайта."""
 

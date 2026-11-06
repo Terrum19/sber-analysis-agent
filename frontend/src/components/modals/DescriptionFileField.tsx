@@ -22,7 +22,7 @@ export default function DescriptionFileField({
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div>
+    <div data-tour="description-field">
       <label className="block text-xs text-graphite-400 mb-1">{t("modal.description")}</label>
       <input
         ref={input}

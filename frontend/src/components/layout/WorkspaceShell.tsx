@@ -11,6 +11,7 @@ import SessionFileDrop from "@/components/layout/SessionFileDrop";
 import TopHeader from "@/components/layout/TopHeader";
 import Splitter from "@/components/ui/Splitter";
 import TableSelectModal from "@/components/modals/TableSelectModal";
+import TourController from "@/components/onboarding/TourController";
 import { useStartSession } from "@/hooks/useStartSession";
 import { SIDEBAR_WIDTH, tabKey, useUiStore, type WorkspaceTab } from "@/store/uiStore";
 import { useT } from "@/i18n/useT";
@@ -65,6 +66,7 @@ export default function WorkspaceShell({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-graphite-900">{children}</div>
       </div>
       <SessionFileDrop />
+      <TourController tab={tab} />
       {tableModalTarget && (
         <TableSelectModal
           isOpen={Boolean(tableModalTarget)}

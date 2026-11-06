@@ -233,6 +233,54 @@ def test_runtime_config_get_and_patch(test_system_client):
     assert resp_inv_url.status_code == 400
 
 
+@pytest.fixture
+def embed_settings(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "embed_model", "bge-m3")
+    monkeypatch.setattr(settings, "embed_base_url", "")
+    return settings
+
+
+def test_runtime_config_embeddings(test_system_client, embed_settings):
+    client, store, _ = test_system_client
+
+    data = client.get("/api/system/runtime-config").json()
+    assert data["embed_model"] == "bge-m3"
+    assert data["embed_base_url"] == ""
+    status = client.get("/api/system/status").json()
+    assert status["embeddings"] == {"model": "bge-m3", "base_url": ""}
+
+    resp = client.patch(
+        "/api/system/runtime-config",
+        json={"embed_model": " baai/bge-m3 ", "embed_base_url": "https://openrouter.ai/api/v1/"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["embed_model"] == "baai/bge-m3"
+    assert resp.json()["embed_base_url"] == "https://openrouter.ai/api/v1"
+    assert embed_settings.embed_model == "baai/bge-m3"
+    assert embed_settings.embed_base_url == "https://openrouter.ai/api/v1"
+    assert client.get("/api/system/status").json()["embeddings"]["model"] == "baai/bge-m3"
+
+    # Пустая модель выключает эмбеддинги, пустой адрес — тот же сервер, что у LLM.
+    resp = client.patch(
+        "/api/system/runtime-config", json={"embed_model": "", "embed_base_url": ""}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["embed_model"] == ""
+    assert embed_settings.embed_model == ""
+    assert embed_settings.embed_base_url == ""
+
+    # Остальные поля не трогают эмбеддинги.
+    client.patch("/api/system/runtime-config", json={"embed_model": "bge-m3"})
+    client.patch("/api/system/runtime-config", json={"max_steps": 15})
+    assert store.get_embed_settings()["model"] == "bge-m3"
+
+    bad = client.patch("/api/system/runtime-config", json={"embed_base_url": "ftp://host"})
+    assert bad.status_code == 400
+    assert embed_settings.embed_base_url == ""
+
+
 def test_wasm_sandbox_init_compatibility():
     from app.core.sandbox.wasm_runtime import WASMSandbox
 

@@ -84,7 +84,13 @@ class StepPlanner:
         focus = clarified(question, clarifications)
         if profile is not None:
             # Отбираем топ-5 релевантных колонок (семантический отбор, docs/architecture.md)
-            columns = select_columns(focus, columns, profile=profile, titles=context.get("titles"))
+            columns = select_columns(
+                focus,
+                columns,
+                profile=profile,
+                titles=context.get("titles"),
+                similarity=context.get("column_similarity"),
+            )
         start = int(context.get("next_step_id", 0))
         if settings.agent_tool_topk:
             tools = select_tools(question)
@@ -101,6 +107,7 @@ class StepPlanner:
             profile,
             context.get("titles"),
             question=focus,
+            similarity=context.get("column_similarity"),
         )
         described = f"{described}\n{others}" if others else described
         related = describe_related(context.get("datasource"), context.get("related", []))

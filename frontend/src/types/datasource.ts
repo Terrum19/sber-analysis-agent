@@ -134,6 +134,12 @@ export interface MemoryPatchPayload {
   enabled: boolean;
 }
 
+/** Тело PATCH /api/memories/{memory_id} (F-13): хотя бы одно поле, иначе 422; текст другой записи — 409. */
+export interface UserMemoryPatchPayload {
+  text?: string;
+  enabled?: boolean;
+}
+
 export interface SessionResponse {
   session_id: string;
   table: string | null;

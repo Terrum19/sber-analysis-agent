@@ -213,6 +213,7 @@ export default function InsightDialog({ cards, index, sessionId, query = "", foc
             details={[...card.details, ...card.tileInsights.map((item) => `${item.title} — ${item.text}`)]}
             spec={single ? exportSpec(single) : undefined}
             resultTable={card.resultTable ?? single?.result_table}
+            dashboardId={card.dashboardId}
             inline
           />
           <span className="flex-1" />
