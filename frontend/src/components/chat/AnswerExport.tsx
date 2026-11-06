@@ -20,6 +20,8 @@ interface Props {
   details?: string[];
   spec?: Record<string, unknown>;
   resultTable?: string;
+  /** Нет своей таблицы результата: Excel выгружает этот дашборд целиком. */
+  dashboardId?: string;
   /** Компактный вид для узкой панели. */
   compact?: boolean;
   /** Встроить в шапку плитки: без внешнего отступа и служебных подписей. */
@@ -36,6 +38,7 @@ export default function AnswerExport({
   details,
   spec,
   resultTable,
+  dashboardId,
   compact = false,
   inline = false,
 }: Props) {
@@ -47,7 +50,7 @@ export default function AnswerExport({
   const hasData = Boolean(
     resultTable || (Array.isArray(specData) && specData.length > 0),
   );
-  const canExcel = Boolean(sessionId && hasData);
+  const canExcel = Boolean(sessionId && (hasData || dashboardId));
   const canPdf = Boolean(sessionId && (hasData || headline || details?.length || spec));
   if (!sessionId) return null;
 
@@ -63,6 +66,8 @@ export default function AnswerExport({
           session_id: sessionId,
           format,
           result_ref: resultTable ?? null,
+          // PDF собирается из текста ответа, поэтому дашборд нужен только для Excel
+          dashboard_id: format === "xlsx" && !resultTable ? dashboardId : undefined,
           question,
           headline,
           details,
