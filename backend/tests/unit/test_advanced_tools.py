@@ -304,7 +304,35 @@ def test_lag_correlation_peaks_at_the_planted_lag(scenario_db: DuckDBManager) ->
     best = max(rows, key=lambda row: row["corr"])
     assert best["lag"] == 3
     assert best["corr"] == pytest.approx(1.0)
+    assert rows[3]["n"] == 32
+    assert {row["basis"] for row in rows} == {"changes"}
+
+
+def test_lag_correlation_on_levels_keeps_every_period(scenario_db: DuckDBManager) -> None:
+    result = tool_registry.get("lag_correlation").run(
+        scenario_db, "monthly", [], date="month_start", x="sales", y="spend", changes=False
+    )
+    rows = scenario_db.to_records(result)
     assert rows[3]["n"] == 33
+    assert {row["basis"] for row in rows} == {"levels"}
+
+
+def test_lag_correlation_ignores_a_shared_trend(scenario_db: DuckDBManager) -> None:
+    scenario_db.execute(
+        "CREATE TABLE trended AS SELECT DATE '2021-01-01' + to_months(CAST(step AS INTEGER)) AS month_start, "
+        "10 * step + (step * 7 % 5) AS a, 5 * step + (step * 3 % 4) AS b FROM range(36) AS steps(step)"
+    )
+    kwargs = {"date": "month_start", "x": "a", "y": "b", "max_lag": 0}
+    by_levels = scenario_db.to_records(
+        tool_registry.get("lag_correlation").run(
+            scenario_db, "trended", [], changes=False, **kwargs
+        )
+    )
+    by_changes = scenario_db.to_records(
+        tool_registry.get("lag_correlation").run(scenario_db, "trended", [], **kwargs)
+    )
+    assert by_levels[0]["corr"] > 0.95
+    assert abs(by_changes[0]["corr"]) < 0.5
 
 
 def test_lag_correlation_respects_interval_and_max_lag(scenario_db: DuckDBManager) -> None:

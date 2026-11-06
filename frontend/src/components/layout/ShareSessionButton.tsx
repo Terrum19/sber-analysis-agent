@@ -8,12 +8,13 @@
  * автора. Файл `.session` (#251) — бандл, лента и итоговые таблицы в parquet:
  * сохраняется по кнопке, предупреждение о данных — рядом с ней.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { exportSessionFile, getSessionBundle } from "@/api/client";
 import { copyText } from "@/lib/clipboard";
 import { downloadBlob, safeFilename } from "@/lib/download";
 import { authorCharts, compact, fileFeed, pack, shareUrl, TELEGRAM_LIMIT, type Encoding } from "@/lib/shareLink";
 import { sessionSnapshot, useSessionStore } from "@/store/sessionStore";
+import { useUiStore } from "@/store/uiStore";
 import { useT } from "@/i18n/useT";
 import Icon from "@/components/ui/Icon";
 
@@ -35,6 +36,15 @@ export default function ShareSessionButton({ sessionId }: { sessionId: string })
   const [state, setState] = useState<State>({ status: "closed" });
   const [copied, setCopied] = useState<{ key: string; ok: boolean } | null>(null);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
+
+  // Запрос из меню «…» у сессии в сайдбаре
+  const shareRequest = useUiStore((s) => s.shareRequest);
+  useEffect(() => {
+    if (shareRequest !== sessionId) return;
+    useUiStore.getState().setShareRequest(null);
+    void open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareRequest, sessionId]);
 
   async function open() {
     setState({ status: "building" });

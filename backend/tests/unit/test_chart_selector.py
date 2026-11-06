@@ -119,6 +119,21 @@ def test_unfit_heuristic_falls_back_to_table() -> None:
     assert select_chart("Топ товаров", "t", records=[]) == "table"
 
 
+def test_constant_column_is_not_a_bar_category() -> None:
+    lags = [
+        {"lag": lag, "corr": 0.5 - lag / 10, "n": 30 - lag, "basis": "changes"} for lag in range(4)
+    ]
+    assert (
+        select_chart("Через сколько месяцев реклама отражается на выручке?", "t", records=lags)
+        == "table"
+    )
+    by_region = [
+        {"region": "Север", "store": store, "revenue": 10 * index}
+        for index, store in enumerate("abc")
+    ]
+    assert select_chart("Сравни магазины", "t", records=by_region) == "bar"
+
+
 @pytest.mark.parametrize(
     ("question", "expected"),
     [

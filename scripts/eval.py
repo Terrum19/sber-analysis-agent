@@ -1466,6 +1466,8 @@ async def evaluate(args: argparse.Namespace) -> int:
         return 2
     if not fake_mode() and not await prepare_model():
         return 2
+    # Отбор колонок не должен зависеть от того, успел ли фон посчитать векторы (#108).
+    settings.semantic_column_wait = True
     try:
         db = DuckDBManager(args.db or settings.duckdb_path)
     except duckdb.IOException as error:

@@ -15,6 +15,8 @@ interface ItemActionMenuProps {
   onTogglePin?: () => void;
   onRename: (newTitle: string) => void;
   onDelete: () => void;
+  /** Сессия: окно «Поделиться». */
+  onShare?: () => void;
   /** Плитка: открыть на весь экран во вкладке. */
   onOpen?: () => void;
   /** Плитка: отправить вопрос агенту по всей плитке (F-09). */
@@ -32,6 +34,7 @@ export default function ItemActionMenu({
   onDelete,
   onOpen,
   onElaborate,
+  onShare,
 }: ItemActionMenuProps) {
   const t = useT();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -191,6 +194,21 @@ export default function ItemActionMenu({
             <Icon name="pencil" size={14} className="shrink-0 text-graphite-400" />
             <span className="truncate">{renameLabel}</span>
           </button>
+
+          {onShare && (
+            <button
+              type="button"
+              data-tour="menu-share"
+              onClick={() => {
+                onShare();
+                onClose();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-graphite-300 hover:bg-graphite-800 hover:text-graphite-50 transition"
+            >
+              <Icon name="share" size={14} className="shrink-0 text-graphite-400" />
+              <span className="truncate">{t("share.button")}</span>
+            </button>
+          )}
 
           {onOpen && (
             <button

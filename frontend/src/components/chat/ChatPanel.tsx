@@ -24,6 +24,7 @@ import { useSessionStore, useSessionDatabase, tableTitle, type ChatMessage } fro
 import { useCanvasStore } from "@/store/canvasStore";
 import { chartTile, startRun, stopRun, useChatRunStore } from "@/store/chatRunStore";
 import { useUiStore } from "@/store/uiStore";
+import { useTourStore } from "@/store/tourStore";
 import { useOpenArtifact } from "@/hooks/useOpenArtifact";
 import { useTableBrief } from "@/hooks/useTableBrief";
 import { downloadBlob, safeFilename } from "@/lib/download";
@@ -101,6 +102,7 @@ export default function ChatPanel({ sessionId }: Props) {
   // Глубокое исследование (A-28): держится до конца сессии, с дашбордом не совмещается
   const deepMode = useSessionStore((s) => Boolean(s.deepResearch[sessionId]));
   const setDeepResearch = useSessionStore((s) => s.setDeepResearch);
+  const showHint = useTourStore((s) => s.showHint);
   const [ideas, setIdeas] = useState<IdeasState | null>(null);
   const ideasRequestRef = useRef(0);
   // Сообщение с карточкой уточнения, на которую ещё можно ответить
@@ -737,7 +739,7 @@ export default function ChatPanel({ sessionId }: Props) {
               </p>
             )}
             {activeBrief && (
-              <div className="mt-4">
+              <div className="mt-4" data-tour="table-brief">
                 <TableBriefCard
                   brief={briefPolling.brief ?? activeBrief}
                   stalled={briefPolling.stalled}
@@ -781,6 +783,7 @@ export default function ChatPanel({ sessionId }: Props) {
                 />
               )}
               <div
+                data-tour={m.role === "agent" ? "agent-answer" : undefined}
                 className={`text-sm leading-relaxed ${
                   m.role === "user"
                     ? "max-w-[85%] rounded-2xl bg-graphite-800 px-4 py-2.5 text-graphite-50"
@@ -1128,7 +1131,7 @@ export default function ChatPanel({ sessionId }: Props) {
             onClose={closeIdeas}
           />
         )}
-        <div className="rounded-2xl border border-graphite-700 bg-graphite-850 p-2 pl-4 shadow-sm transition focus-within:border-graphite-500">
+        <div data-tour="composer" className="rounded-2xl border border-graphite-700 bg-graphite-850 p-2 pl-4 shadow-sm transition focus-within:border-graphite-500">
           {/* Чип режима дашборда: × выключает режим */}
           {dashboardMode && (
             <span className="mt-1 mb-1 inline-flex items-center gap-1 rounded-full border border-graphite-600 bg-graphite-800 py-0.5 pl-2 pr-1 text-[12px] text-graphite-100">
@@ -1244,9 +1247,13 @@ export default function ChatPanel({ sessionId }: Props) {
         {/* Режим дашборда (#224): переключатель и генерация вариантов */}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
+            data-tour="mode-dashboard"
             onClick={() => {
               if (dashboardMode) closeIdeas();
-              else setDeepResearch(sessionId, false);
+              else {
+                setDeepResearch(sessionId, false);
+                showHint("dashboard");
+              }
               setDashboardMode(!dashboardMode);
             }}
             aria-pressed={dashboardMode}
@@ -1262,7 +1269,11 @@ export default function ChatPanel({ sessionId }: Props) {
           </button>
           {/* Режим «Проверка» (A-29): с дашбордом не совмещается */}
           <button
-            onClick={() => setVerifyMode(!verifyMode)}
+            data-tour="mode-verify"
+            onClick={() => {
+              if (!verifyMode) showHint("verify");
+              setVerifyMode(!verifyMode);
+            }}
             disabled={dashboardMode}
             aria-pressed={verifyMode && !dashboardMode}
             title={dashboardMode ? t("verify.dashboardHint") : t("verify.toggleHint")}
@@ -1277,10 +1288,12 @@ export default function ChatPanel({ sessionId }: Props) {
           </button>
           {/* Глубокое исследование (A-28): включение выключает режим дашборда */}
           <button
+            data-tour="mode-research"
             onClick={() => {
               if (!deepMode) {
                 setDashboardMode(false);
                 closeIdeas();
+                showHint("research");
               }
               setDeepResearch(sessionId, !deepMode);
             }}
@@ -1297,7 +1310,11 @@ export default function ChatPanel({ sessionId }: Props) {
           </button>
           {dashboardMode && (
             <button
-              onClick={loadIdeas}
+              data-tour="auto-generate"
+              onClick={() => {
+                showHint("autoGenerate");
+                loadIdeas();
+              }}
               disabled={ideas?.status === "loading" || streaming || !activeTable}
               className="inline-flex items-center gap-1.5 rounded-full border border-graphite-700 px-3 py-1 text-xs text-graphite-200 hover:bg-graphite-800 disabled:opacity-50 disabled:cursor-not-allowed transition"
             >

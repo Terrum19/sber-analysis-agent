@@ -107,13 +107,19 @@ def test_system_status_and_runtime_config_contract():
         llm_base_url="http://localhost:11434/v1",
         llm_model="llama3",
         llm_num_ctx=32768,
+        embed_model="bge-m3",
+        embed_base_url="",
     )
     assert runtime_cfg.max_steps == 12
     assert runtime_cfg.llm_num_ctx == 32768
+    assert runtime_cfg.embed_model == "bge-m3"
+    assert runtime_cfg.embed_base_url == ""
 
     update_in = RuntimeConfigUpdate(max_steps=15, llm_num_ctx=65536)
     assert update_in.max_steps == 15
     assert update_in.llm_num_ctx == 65536
+    assert update_in.embed_model is None
+    assert RuntimeConfigUpdate(embed_model="").embed_model == ""
 
 
 def test_planner_steps_bounds():

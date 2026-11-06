@@ -15,7 +15,17 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app import __version__
-from app.api.routes import artifacts, chat, dashboards, datasources, llm, sessions, system, tools
+from app.api.routes import (
+    artifacts,
+    chat,
+    dashboards,
+    datasources,
+    llm,
+    memories,
+    sessions,
+    system,
+    tools,
+)
 from app.config import settings
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.data.restore import restore_saved_sources
@@ -72,6 +82,7 @@ app = FastAPI(
 )
 
 app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
+app.include_router(memories.router, prefix="/api/memories", tags=["memories"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(datasources.router, prefix="/api/datasources", tags=["datasources"])
 app.include_router(dashboards.router, prefix="/api/dashboards", tags=["dashboards"])
