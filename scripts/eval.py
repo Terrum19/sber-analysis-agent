@@ -33,6 +33,7 @@ DEFAULT_QUESTIONS = ROOT / "data" / "eval" / "questions.yaml"
 AWKWARD_SCENARIO = 0
 DEFAULT_OUT_DIR = ROOT / "docs" / "reports"
 LIST_KEYS = (
+    "contains_none",
     "tools_any",
     "columns_all",
     "answer_contains",
@@ -69,6 +70,7 @@ EXPECT_KEYS = (
     "contains_all",
     "contains_any_groups",
     "contains_any_sql",
+    "contains_none",
     "chart_any",
     "chart_changed",
     "table_intact",
@@ -826,6 +828,14 @@ def check_contains_any_groups(expected: list[list[str]], turn: Turn, db) -> Chec
     return contains_groups("contains_any_groups", expected, turn)
 
 
+def check_contains_none(expected: list[str], turn: Turn, db) -> Check:
+    text = folded(visible_text(turn))
+    found = [word for word in expected if folded(word) in text]
+    if not found:
+        return Check("contains_none", True)
+    return Check("contains_none", False, f"в ответе есть запрещённое: {found}")
+
+
 def check_contains_any_sql(expected: str, turn: Turn, db) -> Check:
     words = turn.gold.get("contains_any")
     if words is None:
@@ -891,6 +901,7 @@ CHECKS = {
     "contains_any": check_contains_any,
     "contains_all": check_contains_all,
     "contains_any_groups": check_contains_any_groups,
+    "contains_none": check_contains_none,
     "contains_any_sql": check_contains_any_sql,
     "chart_any": check_chart_any,
     "chart_changed": check_chart_changed,

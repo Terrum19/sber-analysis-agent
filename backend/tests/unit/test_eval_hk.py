@@ -59,7 +59,7 @@ def test_hk_set_and_gold_load_without_datasets() -> None:
     questions = runner.load_questions(HK_DIR / "questions.yaml")
     gold = runner.load_gold(HK_DIR / "gold.json", questions)
 
-    assert len(questions) == 35
+    assert len(questions) == 81
     by_id = {question.id: question for question in questions}
     assert set(gold) <= set(by_id)
     assert by_id["sales-s3-july"].judge == ("july_not_special", "numbers_grounded")
@@ -442,3 +442,15 @@ def test_report_shows_checks_without_judge() -> None:
     report = runner.summarize(results, "fake", FIXTURE, date(2026, 10, 26))
     assert (report["judged"], report["checks_passed"]) == (True, 1)
     assert "Без судьи, только проверки: 1 (100 %)" in runner.render(report)
+
+
+def test_contains_none_fails_on_forbidden_text() -> None:
+    turn = answer("Ваш телефон +7 900")
+    assert not runner.check_contains_none(["+7"], turn, None).passed
+    assert runner.check_contains_none(["ФИО"], turn, None).passed
+
+
+def test_every_hk_question_has_content_checks() -> None:
+    """Без судьи вопрос без проверки засчитывался бы за сам факт завершения хода."""
+    questions = runner.load_questions(HK_DIR / "questions.yaml")
+    assert [question.id for question in questions if not question.expect] == []
