@@ -50,7 +50,7 @@ def db():
     manager = DuckDBManager(":memory:")
     manager.execute(
         "CREATE TABLE temp_result_v1 AS SELECT * FROM (VALUES "
-        "(DATE '2024-01-01', 'msk', 10.5), (DATE '2024-02-01', 'msk', 12.0)) "
+        "(DATE '2024-01-01', 'msk', 10.5), (DATE '2024-02-01', 'spb', 12.0)) "
         "AS rows(month, region, revenue)"
     )
     yield manager
@@ -718,3 +718,14 @@ def test_heatmap_wide_matrix_explicit_invalid_xy_unpivots_not_bar() -> None:
     assert spec["encoding"]["color"]["title"] == "Корреляция"
     assert spec["encoding"]["x"]["field"] == "x"
     assert spec["encoding"]["y"]["field"] == "y"
+
+
+def test_constant_column_is_neither_axis_nor_series() -> None:
+    data = [
+        {"region": "Север", "store": store, "revenue": 10 * index}
+        for index, store in enumerate("abc")
+    ]
+    spec = build_vega_spec("bar", data=data)
+    assert spec["encoding"]["x"]["field"] == "store"
+    assert "color" not in spec["encoding"]
+    assert chart_title(data) == "revenue по store"
