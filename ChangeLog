@@ -1,5 +1,12 @@
 2026-11-05  Alexander Yurits  <143354682+Terrum19@users.noreply.github.com>
 
+	Зависший стрим LLM больше не держит ход до общего таймаута.
+	* backend/app/core/llm/client.py (LLMStreamStalled, _stream): сторож
+	тишины после первого куска ответа.
+	(complete): один повтор зависшего вызова.
+	* backend/app/config.py (llm_stream_stall_s): Новая настройка.
+	* .env.example: LLM_STREAM_STALL_S.
+	* backend/tests/unit/test_llm_stream.py: Тесты сторожа.
 	Excel из карточки инсайта хода-дашборда.
 	* frontend/src/lib/insights.ts (InsightCardData): Поле dashboardId.
 	* frontend/src/components/chat/AnswerExport.tsx (AnswerExport): Без
