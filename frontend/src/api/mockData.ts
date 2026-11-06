@@ -8,7 +8,13 @@
  */
 import type { DashboardConfig, DashboardListItem, DashboardTile } from "@/types/dashboard";
 import type { ChatStreamEvent, ProgressPayload, ReviewCheckId } from "@/types/chat";
-import type { Datasource, SessionResponse, TableBrief } from "@/types/datasource";
+import type {
+  Datasource,
+  MemoryItem,
+  SessionResponse,
+  TableBrief,
+  UserMemoryPatchPayload,
+} from "@/types/datasource";
 
 const STORAGE_KEY = "sber_mock_dashboards_db";
 
@@ -717,4 +723,44 @@ export async function mockDashboardIdeas(exclude: string[] = []) {
     if (!exclude.includes(title)) fresh.push({ id: String(fresh.length + 1), title, description: "Ещё один взгляд на данные" });
   }
   return fresh;
+}
+
+// Воспоминания для всех сессий (F-13): в памяти вкладки, как бэкенд — без дублей текста.
+let mockUserMemories: MemoryItem[] = [];
+
+const memoryKey = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function mockListUserMemories(): MemoryItem[] {
+  return [...mockUserMemories];
+}
+
+export function mockAddUserMemory(text: string): MemoryItem {
+  const clean = text.trim().replace(/\s+/g, " ");
+  const existing = mockUserMemories.find((m) => memoryKey(m.text) === memoryKey(clean));
+  if (existing) {
+    existing.enabled = true;
+    return { ...existing };
+  }
+  const item: MemoryItem = {
+    memory_id: `mock_memory_${Date.now()}`,
+    text: clean,
+    source: "user",
+    created_at: new Date().toISOString(),
+    enabled: true,
+    turn_id: null,
+  };
+  mockUserMemories.push(item);
+  return { ...item };
+}
+
+export function mockPatchUserMemory(memoryId: string, payload: UserMemoryPatchPayload): MemoryItem {
+  const item = mockUserMemories.find((m) => m.memory_id === memoryId);
+  if (!item) throw new Error("Воспоминание не найдено.");
+  if (payload.text !== undefined) item.text = payload.text.trim().replace(/\s+/g, " ");
+  if (payload.enabled !== undefined) item.enabled = payload.enabled;
+  return { ...item };
+}
+
+export function mockDeleteUserMemory(memoryId: string): void {
+  mockUserMemories = mockUserMemories.filter((m) => m.memory_id !== memoryId);
 }

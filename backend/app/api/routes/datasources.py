@@ -61,6 +61,7 @@ from app.core.data.connectors.postgres import (
 )
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.data.profiling import TableProfile
+from app.core.data.table_vectors import prepare_tables
 from app.core.llm.usage import track_usage
 from app.core.memory.datasource_store import DatasourceStore
 from app.core.memory.profile_memory import ProfileMemory
@@ -196,6 +197,8 @@ async def _describe_tables(
         await ingest.summarize(db, tables, job=job)
     except Exception:
         logger.exception("Описание «что передо мной» для таблиц %s не построено", tables)
+    # Векторы колонок для отбора по смыслу (#108): названия и описания уже в паспорте.
+    await prepare_tables(db, tables)
 
 
 def briefs(

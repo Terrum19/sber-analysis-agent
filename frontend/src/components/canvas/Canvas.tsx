@@ -565,6 +565,7 @@ export default function Canvas({ sessionId }: Props) {
               onClick={() => setExportMenuOpen((prev) => !prev)}
               disabled={isExporting !== null}
               className="flex h-7 items-center gap-1 rounded-md px-1.5 text-graphite-400 hover:bg-graphite-800 hover:text-graphite-100 transition disabled:opacity-50"
+              data-tour="canvas-export"
               title={isExporting ? tr("canvas.exporting") : tr("canvas.export")}
             >
               <Icon name="fileText" size={15} />

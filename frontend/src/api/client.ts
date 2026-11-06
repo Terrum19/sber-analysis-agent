@@ -11,9 +11,11 @@ import type {
   DatasourceDbRequest,
   ImportedSession,
   ImportedSessionFile,
+  MemoryItem,
   ReplayResult,
   SessionResponse,
   TableBrief,
+  UserMemoryPatchPayload,
 } from "@/types/datasource";
 import type { SessionBundle } from "@/lib/shareLink";
 import type {
@@ -48,6 +50,10 @@ import {
   mockFetchDashboards,
   mockListSessions,
   mockListTables,
+  mockListUserMemories,
+  mockAddUserMemory,
+  mockPatchUserMemory,
+  mockDeleteUserMemory,
   mockPatchSession,
   mockRenameSession,
   mockRecalculateDashboard,
@@ -327,6 +333,69 @@ export async function listSessions(offset = 0): Promise<SessionResponse[]> {
     const res = await fetch(`${API}/sessions?offset=${offset}`);
     if (!res.ok) throw await parseApiError(res);
     return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** GET /api/memories: воспоминания для всех сессий (F-13), включённые и выключенные, старые первыми. */
+export async function listUserMemories(): Promise<MemoryItem[]> {
+  if (isMockMode()) {
+    return mockListUserMemories();
+  }
+  try {
+    const res = await fetch(`${API}/memories`);
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** POST /api/memories {text}: тот же текст не дублируется, выключенная запись снова включается. */
+export async function addUserMemory(text: string): Promise<MemoryItem> {
+  if (isMockMode()) {
+    return mockAddUserMemory(text);
+  }
+  try {
+    const res = await fetch(`${API}/memories`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** PATCH /api/memories/{id}: новый текст и/или флаг enabled (404 — нет записи, 409 — такой текст уже есть). */
+export async function patchUserMemory(memoryId: string, payload: UserMemoryPatchPayload): Promise<MemoryItem> {
+  if (isMockMode()) {
+    return mockPatchUserMemory(memoryId, payload);
+  }
+  try {
+    const res = await fetch(`${API}/memories/${encodeURIComponent(memoryId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await parseApiError(res);
+    return await res.json();
+  } catch (err) {
+    throw toApiError(err);
+  }
+}
+
+/** DELETE /api/memories/{id}: удалить запись (404 — её уже нет). */
+export async function deleteUserMemory(memoryId: string): Promise<void> {
+  if (isMockMode()) {
+    return mockDeleteUserMemory(memoryId);
+  }
+  try {
+    const res = await fetch(`${API}/memories/${encodeURIComponent(memoryId)}`, { method: "DELETE" });
+    if (!res.ok) throw await parseApiError(res);
   } catch (err) {
     throw toApiError(err);
   }
@@ -1029,6 +1098,10 @@ export async function fetchSystemStatusApi(): Promise<SystemStatus> {
         base_url: "http://localhost:11434",
         num_ctx: 32768,
       },
+      embeddings: {
+        model: "bge-m3",
+        base_url: "",
+      },
       storage: {
         duckdb_path: "/data/main.duckdb",
         duckdb_size_bytes: 1048576,
@@ -1118,6 +1191,8 @@ export async function updateRuntimeConfigApi(
       llm_base_url: body.llm_base_url ?? "http://localhost:11434",
       llm_model: body.llm_model ?? "mock-model",
       llm_num_ctx: body.llm_num_ctx ?? 32768,
+      embed_model: body.embed_model ?? "bge-m3",
+      embed_base_url: body.embed_base_url ?? "",
     };
   }
   try {

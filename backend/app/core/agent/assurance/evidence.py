@@ -53,7 +53,7 @@ def build_evidence(
     titles = titles or {}
     blocks = [f"Вопрос пользователя: {question}"]
     if memories:
-        blocks.append("Воспоминания сессии:\n" + "\n".join(f"- {text}" for text in memories))
+        blocks.append("Воспоминания:\n" + "\n".join(f"- {text}" for text in memories))
     blocks.append("Шаги плана:\n" + _steps(db, steps, tables, inputs, findings))
     try:
         source_columns = _types(db, source)

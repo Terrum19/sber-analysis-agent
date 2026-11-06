@@ -25,6 +25,8 @@ export interface InsightCardData {
   time?: string;
   /** Для Excel-экспорта ответа (temp_result_vN). */
   resultTable?: string;
+  /** Ход-дашборд: у него нет одной таблицы, Excel выгружается дашбордом целиком. */
+  dashboardId?: string;
 }
 
 interface BuildOptions {
@@ -80,6 +82,7 @@ function turnCard(question: string, turn: ChatMessage[], index: number, opts: Bu
     turnId,
     time: last?.timestamp,
     resultTable: answer?.result_table,
+    dashboardId: dashboard?.dashboard_id,
   };
   return card;
 }

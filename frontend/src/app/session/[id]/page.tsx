@@ -73,7 +73,7 @@ export default function SessionPage({ params }: { params: { id: string } }) {
         {/* ПАНЕЛЬ ДАШБОРДА: ширина меняется перетаскиванием разделителя */}
         {canvasOpen && (
           <>
-            <div className="hidden lg:flex">
+            <div className="hidden lg:flex" data-tour="panel-splitter">
               <Splitter
                 label={t("layout.resizePanel")}
                 onDragStart={() => (dragStartWidth.current = panelWidth)}
