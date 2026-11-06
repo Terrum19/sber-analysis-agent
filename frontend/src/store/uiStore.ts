@@ -486,10 +486,11 @@ export const useUiStore = create<UiState>()(
         }),
       regroupAutomatically: () =>
         set((s) => {
-          const result = regroupTabs(s.tabs, s.groups, s.autoGroupMode, (tab) => contextOf(tab));
-          return result.tabs === s.tabs && result.groups === s.groups
+          const mode = s.autoGroupMode === "none" ? "type" : s.autoGroupMode;
+          const result = regroupTabs(s.tabs, s.groups, mode, (tab) => contextOf(tab));
+          return result.tabs === s.tabs && result.groups === s.groups && s.autoGroupMode === mode
             ? {}
-            : { tabs: result.tabs, groups: result.groups };
+            : { autoGroupMode: mode, tabs: result.tabs, groups: result.groups };
         }),
       pruneDeadTabs: () => {
         const persistApi = (useArtifactStore as unknown as { persist?: { hasHydrated?: () => boolean } }).persist;
@@ -515,7 +516,7 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: "sber_ui",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : ({} as any))),
       partialize: (s) => ({
         theme: s.theme,
@@ -527,10 +528,17 @@ export const useUiStore = create<UiState>()(
         panelWidth: s.panelWidth,
         zoom: s.zoom,
       }),
-      // Версия 1 (только tabs), версия 2 (без режима группировки) и любой мусор
-      // превращаются в валидное состояние; пользовательские группы переживают миграцию
-      migrate: (persistedState) => {
+      // Версия 1 (только tabs), версия 2 (без режима группировки), версия 3 (группировка по умолчанию)
+      // превращаются в валидное состояние с отключенной по умолчанию группировкой; пользовательские группы переживают миграцию
+      migrate: (persistedState, version) => {
         const raw = (persistedState && typeof persistedState === "object" ? persistedState : {}) as Record<string, unknown>;
+        if (typeof version === "number" && version < 4) {
+          const autoGroupMode: AutoGroupMode = "none";
+          const rawTabs = Array.isArray(raw.tabs) ? (raw.tabs as WorkspaceTab[]) : [WELCOME_TAB];
+          const rawGroups = Array.isArray(raw.groups) ? (raw.groups as TabGroup[]) : [];
+          const result = regroupTabs(rawTabs, rawGroups, "none", () => ({}));
+          return { ...raw, tabs: result.tabs, groups: result.groups, autoGroupMode } as unknown as UiState;
+        }
         const migrated = migrateLegacyTabs(raw);
         const tabs = (migrated.tabs.length > 0 ? migrated.tabs : [WELCOME_TAB]) as unknown as WorkspaceTab[];
         const autoGroupMode = isAutoGroupMode(raw.autoGroupMode) ? raw.autoGroupMode : DEFAULT_AUTO_GROUP_MODE;
