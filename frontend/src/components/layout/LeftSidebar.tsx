@@ -27,6 +27,7 @@ import { useCanvasStore } from "@/store/canvasStore";
 import { forgetRuns, useChatRunStore } from "@/store/chatRunStore";
 import { useArtifactStore } from "@/store/artifactStore";
 import { tabHref, useUiStore } from "@/store/uiStore";
+import { useTourStore } from "@/store/tourStore";
 import { useStartSession } from "@/hooks/useStartSession";
 import CsvUploadModal from "@/components/modals/CsvUploadModal";
 import DescriptionFileField from "@/components/modals/DescriptionFileField";
@@ -133,6 +134,7 @@ function DatabaseRow({
     }
   }
 
+  const router = useRouter();
   const startSession = useStartSession();
   const isCurrent = useSessionStore((s) => (currentSessionId ? s.sessionDatabase[currentSessionId] === database.id : false));
   const runs = useChatRunStore((s) => s.runs);
@@ -275,6 +277,7 @@ function DatabaseRow({
                       e.stopPropagation();
                       e.preventDefault();
                       const rect = e.currentTarget.getBoundingClientRect();
+                      useTourStore.getState().showHint("share");
                       setMenuAnchor((prev) =>
                         prev?.type === "session" && prev.session.id === s.id
                           ? null
@@ -319,6 +322,10 @@ function DatabaseRow({
           onClose={() => setMenuAnchor(null)}
           onTogglePin={() => togglePinSession(menuAnchor.session.id)}
           onRename={(newTitle) => void handleRenameSession(menuAnchor.session, newTitle)}
+          onShare={() => {
+            useUiStore.getState().setShareRequest(menuAnchor.session.id);
+            router.push(`/session/${menuAnchor.session.id}`);
+          }}
           onDelete={() => onDeleteSession(menuAnchor.session.id)}
         />
       )}
@@ -577,7 +584,7 @@ export default function LeftSidebar() {
       </Link>
 
       {/* Действия */}
-      <div className="space-y-0.5 px-2 pb-3">
+      <div className="space-y-0.5 px-2 pb-3" data-tour="sidebar-data">
         <SidebarAction icon="upload" label={t("sidebar.uploadCsv")} onClick={() => setCsvModalOpen(true)} />
         <SidebarAction
           icon="database"
@@ -639,6 +646,7 @@ export default function LeftSidebar() {
           cachedSidebarScrollTop = e.currentTarget.scrollTop;
         }}
         className="flex-1 overflow-y-auto px-2 pb-3"
+        data-tour="sidebar-dbs"
       >
         <span className="block px-2.5 pb-1.5 text-[11px] font-medium text-graphite-500">{t("sidebar.databases")}</span>
         {sortedDatabases.length === 0 ? (

@@ -180,6 +180,9 @@ interface UiState {
   setCsvModalOpen: (open: boolean) => void;
   setTableModalTarget: (target: DatabaseFolder | null) => void;
   setCanvasOpen: (open: boolean) => void;
+  /** Сессия, для которой меню «…» попросило открыть окно «Поделиться». */
+  shareRequest: string | null;
+  setShareRequest: (sessionId: string | null) => void;
   setSidebarWidth: (px: number) => void;
   setPanelWidth: (px: number) => void;
   setZoom: (zoom: number) => void;
@@ -261,6 +264,8 @@ export const useUiStore = create<UiState>()(
       setCsvModalOpen: (csvModalOpen) => set({ csvModalOpen }),
       setTableModalTarget: (tableModalTarget) => set({ tableModalTarget }),
       setCanvasOpen: (canvasOpen) => set({ canvasOpen }),
+      shareRequest: null,
+      setShareRequest: (shareRequest) => set({ shareRequest }),
       setSidebarWidth: (px) => set({ sidebarWidth: clamp(Math.round(px), SIDEBAR_WIDTH.min, SIDEBAR_WIDTH.max) }),
       setPanelWidth: (px) => set({ panelWidth: clamp(Math.round(px), PANEL_WIDTH.min, PANEL_WIDTH.max) }),
       setZoom: (zoom) => set({ zoom: clamp(Math.round(zoom * 100) / 100, ZOOM.min, ZOOM.max) }),

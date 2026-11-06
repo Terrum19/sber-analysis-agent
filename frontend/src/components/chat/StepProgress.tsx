@@ -74,7 +74,11 @@ export function Tokens({ tokens, separated = false }: { tokens?: ScopeTokens; se
     completion: tokens.completion_tokens.toLocaleString(),
   });
   return (
-    <span title={title} className={`shrink-0 tabular-nums text-graphite-500 ${tokens.live ? "animate-pulse" : ""}`}>
+    <span
+      title={title}
+      data-tour={separated ? "tokens-turn" : undefined}
+      className={`shrink-0 tabular-nums text-graphite-500 ${tokens.live ? "animate-pulse" : ""}`}
+    >
       {separated && " · "}
       {tokens.live && "~"}
       {tokensLabel(locale, total)}
@@ -137,7 +141,7 @@ function StepRow({
       ? t("progress.fixed")
       : "";
   return (
-    <li id={anchor} className="scroll-mt-4">
+    <li id={anchor} className="scroll-mt-4" data-tour="step-row">
       <button
         type="button"
         onClick={onToggle}
@@ -384,6 +388,9 @@ export default function StepProgress({
     />
   );
 
+  // Ход без плана (обзор таблицы, готовая реплика): строка «0 шагов» ни о чём не говорит
+  if (finished && !expanded && !tiles && progress.steps.length === 0 && !onResume && !progress.lost) return null;
+
   if (finished && !expanded) {
     const total = (progress.finished_at ?? progress.started_at) - progress.started_at;
     const label = tiles
@@ -393,7 +400,7 @@ export default function StepProgress({
         })
       : stepsLabel(locale, progress.steps.length);
     return (
-      <div>
+      <div data-tour="run-progress">
         <button
           onClick={() => setExpanded(true)}
           className="inline-flex items-center gap-1 text-[12px] text-graphite-500 hover:text-graphite-300"
@@ -424,7 +431,7 @@ export default function StepProgress({
   const quiet = !finished && now - (progress.last_event_at ?? progress.started_at) > QUIET_MS;
 
   return (
-    <div className="text-[12px] text-graphite-400">
+    <div className="text-[12px] text-graphite-400" data-tour="run-progress">
       {finished && (
         <button
           onClick={() => setExpanded(false)}
