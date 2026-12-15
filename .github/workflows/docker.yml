@@ -61,7 +61,7 @@ jobs:
 
       - name: Offline check (no network)
         run: |
-          docker run --rm --network none sber-backend:local python -c '
+          docker run --rm --network none questor-backend:local python -c '
           import duckdb
           con = duckdb.connect()
           con.execute("LOAD postgres_scanner")

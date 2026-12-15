@@ -1,5 +1,5 @@
 [project]
-name = "sber-analytical-agent-backend"
+name = "questor-analytical-agent-backend"
 version = "0.1.0"
 description = "AI-Native BI-платформа: диалоговый агент над CSV/PostgreSQL/ClickHouse через DuckDB"
 requires-python = ">=3.11"

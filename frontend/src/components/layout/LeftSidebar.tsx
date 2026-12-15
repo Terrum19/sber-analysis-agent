@@ -35,6 +35,7 @@ import { useSessionFileImport } from "@/hooks/useSessionFileImport";
 import { useT } from "@/i18n/useT";
 import { describeDatabase } from "@/lib/describeDatabase";
 import Icon, { type IconName } from "@/components/ui/Icon";
+import QuestorLogo from "@/components/ui/QuestorLogo";
 import type { DbKind, MemoryItem } from "@/types/datasource";
 import ItemActionMenu from "./ItemActionMenu";
 import RecentDashboards from "./RecentDashboards";
@@ -577,9 +578,7 @@ export default function LeftSidebar() {
     <aside className="flex h-full w-full flex-col bg-graphite-950 text-graphite-300 select-none">
       {/* Логотип */}
       <Link href="/" className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-semibold text-graphite-100">
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-graphite-700 text-xs font-bold text-graphite-50">
-          S
-        </span>
+        <QuestorLogo size={28} className="shrink-0" />
         <span>{t("brand")}</span>
       </Link>
 

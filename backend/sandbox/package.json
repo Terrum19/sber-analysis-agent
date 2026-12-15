@@ -1,5 +1,5 @@
 {
-  "name": "sber-agent-sandbox",
+  "name": "questor-agent-sandbox",
   "private": true,
   "type": "module",
   "dependencies": {

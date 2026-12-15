@@ -1,7 +1,7 @@
 """Тесты экспорта исследований и дашбордов в Excel (openpyxl).
 
 Проверяет:
-1. Одиночные исследования: стили Сбера, автоширина, формулы, типы графиков, метаданные.
+1. Одиночные исследования: фирменные стили, автоширина, формулы, типы графиков, метаданные.
 2. Дашборды: лист «Сводка» с KPI-карточками, ссылки, отдельные листы по каждой плитке.
 3. Безопасность: Formula Injection, спецсимволы в именах листов.
 4. API-эндпоинты: POST /api/artifacts/export (result_ref и dashboard_id),
@@ -20,7 +20,7 @@ from app.core.dashboards.models import Dashboard, DashboardTile
 from app.core.dashboards.store import DashboardStore
 from app.core.data.duckdb_manager import DuckDBManager
 from app.core.export.excel import (
-    SBER_GREEN,
+    BRAND_GREEN,
     ExcelExporter,
     _detect_chart_type,
     _detect_column_roles,
@@ -153,7 +153,7 @@ def test_export_single_table_basic(tmp_path: Path, exporter: ExcelExporter) -> N
     # Проверка шапки таблицы
     header_cells = [ws.cell(row=1, column=c) for c in range(1, 4)]
     assert [c.value for c in header_cells] == ["Город", "Выручка", "Дата"]
-    assert header_cells[0].fill.start_color.rgb.endswith(SBER_GREEN)
+    assert header_cells[0].fill.start_color.rgb.endswith(BRAND_GREEN)
     assert (
         header_cells[0].font.color.rgb == "00FFFFFF" or header_cells[0].font.color.rgb == "FFFFFF"
     )

@@ -1,7 +1,7 @@
 /**
  * Клиент бэкенда с поддержкой автономного Демо/Mock-режима.
  * Моки используются ТОЛЬКО если включён флаг NEXT_PUBLIC_USE_MOCKS=true
- * или установлен ключ localStorage.sber_force_mock="true".
+ * или установлен ключ localStorage.questor_force_mock="true".
  * При ошибках сети или бэкенда выбрасывается ApiError.
  */
 import type { ChatStreamEvent, Clarification, ClarifyQuestion, DashboardIdea, ResultColumn } from "@/types/chat";
@@ -62,8 +62,11 @@ import {
   mockUpdateDashboard,
 } from "./mockData";
 import { filenameFromDisposition } from "@/lib/download";
+import { migrateStorageKey } from "@/lib/storageMigration";
 
 const API = "/api";
+const FORCE_MOCK_KEY = "questor_force_mock";
+const LEGACY_FORCE_MOCK_KEY = "sber_force_mock";
 
 export class ApiError extends Error {
   public status: number;
@@ -112,7 +115,8 @@ function toApiError(err: unknown): ApiError {
 export function isMockMode(): boolean {
   if (process.env.NEXT_PUBLIC_USE_MOCKS === "true") return true;
   if (typeof window !== "undefined") {
-    return localStorage.getItem("sber_force_mock") === "true";
+    migrateStorageKey(window.localStorage, LEGACY_FORCE_MOCK_KEY, FORCE_MOCK_KEY);
+    return localStorage.getItem(FORCE_MOCK_KEY) === "true";
   }
   return false;
 }
@@ -678,7 +682,7 @@ export function streamChat(
         return;
       }
       const apiErr = toApiError(err);
-      console.error("[SberClient] Ошибка обращения к бэкенду:", apiErr);
+      console.error("[QuestorClient] Ошибка обращения к бэкенду:", apiErr);
       onClose?.(apiErr.detail || apiErr.message, apiErr.status);
     }
   })();

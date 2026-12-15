@@ -1,5 +1,5 @@
 {
-  "name": "sber-analytical-agent-frontend",
+  "name": "questor-analytical-agent-frontend",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test src/tests/chartTypeChange.runner.mjs src/tests/toolsAndSettings.runner.mjs src/tests/tabGroups.test.ts src/tests/tabStripCache.test.ts"
+    "test": "node --test src/tests/chartTypeChange.runner.mjs src/tests/toolsAndSettings.runner.mjs src/tests/tabGroups.test.ts src/tests/tabStripCache.test.ts src/tests/storageMigration.test.ts"
   },
   "dependencies": {
     "next": "^14.2.5",

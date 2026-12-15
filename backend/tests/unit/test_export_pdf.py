@@ -113,6 +113,8 @@ def test_2_and_3_export_full_report_generates_valid_pdf_with_cyrillic_and_image(
 
     # Проверка второй страницы (и последующих): табличные данные
     all_pages_text = "".join(page.extract_text() for page in reader.pages)
+    assert "Questor - Analytical Agent" in all_pages_text
+    assert "Sber AI BI" not in all_pages_text
     assert "Таблица результатов" in all_pages_text
     assert "Товарная группа 1" in all_pages_text
     assert "Товарная группа 50" in all_pages_text

@@ -2,11 +2,12 @@
 
 /**
  * Состояние обучения (#309): статус, текущая фаза сквозного тура и показанные
- * контекстные подсказки. Хранится отдельно от uiStore (ключ sber_tour), чтобы не
+ * контекстные подсказки. Хранится отдельно от uiStore (ключ questor_tour), чтобы не
  * трогать миграции интерфейса. «Первый запуск» = в хранилище нет статуса.
  */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { createMigratingStorage } from "@/lib/storageMigration";
 
 export type TourStatus = "unseen" | "running" | "done" | "skipped";
 
@@ -64,11 +65,11 @@ export const useTourStore = create<TourState>()(
       dismissHint: () => set({ hint: null }),
     }),
     {
-      name: "sber_tour",
+      name: "questor_tour",
       version: 2,
       // Набор шагов поменялся: незавершённый тур начинается с начала
       migrate: (persisted) => ({ ...(persisted as object), phase: "data" }) as TourState,
-      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : ({} as any))),
+      storage: createJSONStorage(() => createMigratingStorage("sber_tour")),
       partialize: (s) => ({ status: s.status, phase: s.phase, seenHints: s.seenHints }),
     },
   ),

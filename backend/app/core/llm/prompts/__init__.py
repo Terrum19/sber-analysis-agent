@@ -1,1 +1,1 @@
-"""Пакет app/core/llm/prompts (SberAnalyticalAgent)."""
+"""Пакет app/core/llm/prompts (Questor - Analytical Agent)."""

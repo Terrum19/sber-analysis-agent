@@ -6,6 +6,7 @@
  */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { createMigratingStorage } from "@/lib/storageMigration";
 import type { DashboardTile } from "@/types/dashboard";
 
 export interface ArtifactRecord {
@@ -69,8 +70,8 @@ export const useArtifactStore = create<ArtifactState>()(
       },
     }),
     {
-      name: "sber_artifacts",
-      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : ({} as any))),
+      name: "questor_artifacts",
+      storage: createJSONStorage(() => createMigratingStorage("sber_artifacts")),
     },
   ),
 );

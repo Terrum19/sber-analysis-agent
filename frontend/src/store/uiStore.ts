@@ -8,6 +8,7 @@
  */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { createMigratingStorage } from "@/lib/storageMigration";
 import { useSessionStore, type DatabaseFolder } from "@/store/sessionStore";
 import { useArtifactStore } from "@/store/artifactStore";
 import type { DashboardTile } from "@/types/dashboard";
@@ -520,9 +521,9 @@ export const useUiStore = create<UiState>()(
       },
     }),
     {
-      name: "sber_ui",
+      name: "questor_ui",
       version: 4,
-      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : ({} as any))),
+      storage: createJSONStorage(() => createMigratingStorage("sber_ui")),
       partialize: (s) => ({
         theme: s.theme,
         tabs: s.tabs,

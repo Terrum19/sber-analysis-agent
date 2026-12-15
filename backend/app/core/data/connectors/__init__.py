@@ -1,1 +1,1 @@
-"""Пакет app/core/data/connectors (SberAnalyticalAgent)."""
+"""Пакет app/core/data/connectors (Questor - Analytical Agent)."""
