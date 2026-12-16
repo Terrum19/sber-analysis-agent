@@ -1,4 +1,4 @@
-"""Questor - Analytical Agent — точка входа FastAPI-приложения.
+"""Quaestor - Analytical Agent — точка входа FastAPI-приложения.
 
 Поднимает API (чат, дашборды, датасорсы), инициализирует сессии,
 реестр тулов и WASM-песочницу при старте.
@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="Questor - Analytical Agent",
+    title="Quaestor - Analytical Agent",
     version=__version__,
     description="AI-Native BI-платформа: диалоговый агент над CSV/PostgreSQL/ClickHouse через DuckDB.",
     lifespan=lifespan,

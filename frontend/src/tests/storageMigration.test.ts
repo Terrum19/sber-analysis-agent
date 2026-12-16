@@ -1,5 +1,5 @@
 /**
- * Тесты миграции ключей браузерного хранилища (sber_* -> questor_*).
+ * Тесты миграции ключей браузерного хранилища (sber_* -> quaestor_*).
  * Запускаются напрямую через `node --test`: модуль ../lib/storageMigration.ts
  * не использует алиасы путей.
  */
@@ -27,24 +27,24 @@ class MemoryStorage implements StorageLike {
   }
 }
 
-test("переносит значение из sber_* в questor_* и удаляет старый ключ", () => {
+test("переносит значение из sber_* в quaestor_* и удаляет старый ключ", () => {
   const storage = new MemoryStorage();
   storage.setItem("sber_ui", '{"state":{"theme":"light"}}');
 
-  migrateStorageKey(storage, "sber_ui", "questor_ui");
+  migrateStorageKey(storage, "sber_ui", "quaestor_ui");
 
-  assert.equal(storage.getItem("questor_ui"), '{"state":{"theme":"light"}}');
+  assert.equal(storage.getItem("quaestor_ui"), '{"state":{"theme":"light"}}');
   assert.equal(storage.getItem("sber_ui"), null);
 });
 
-test("не перезаписывает уже существующий ключ questor_*", () => {
+test("не перезаписывает уже существующий ключ quaestor_*", () => {
   const storage = new MemoryStorage();
   storage.setItem("sber_databases", '{"old":true}');
-  storage.setItem("questor_databases", '{"new":true}');
+  storage.setItem("quaestor_databases", '{"new":true}');
 
-  migrateStorageKey(storage, "sber_databases", "questor_databases");
+  migrateStorageKey(storage, "sber_databases", "quaestor_databases");
 
-  assert.equal(storage.getItem("questor_databases"), '{"new":true}');
+  assert.equal(storage.getItem("quaestor_databases"), '{"new":true}');
   assert.equal(storage.getItem("sber_databases"), '{"old":true}');
 });
 
@@ -53,15 +53,15 @@ test("сохраняет старый ключ при ошибке записи 
   storage.setItem("sber_artifacts", '{"artifacts":{}}');
   storage.failOnSet = true;
 
-  migrateStorageKey(storage, "sber_artifacts", "questor_artifacts");
+  migrateStorageKey(storage, "sber_artifacts", "quaestor_artifacts");
 
-  assert.equal(storage.getItem("questor_artifacts"), null);
+  assert.equal(storage.getItem("quaestor_artifacts"), null);
   assert.equal(storage.getItem("sber_artifacts"), '{"artifacts":{}}');
 });
 
 test("безопасно переживает null и undefined вместо storage", () => {
   assert.doesNotThrow(() => {
-    migrateStorageKey(null, "sber_tour", "questor_tour");
-    migrateStorageKey(undefined, "sber_tour", "questor_tour");
+    migrateStorageKey(null, "sber_tour", "quaestor_tour");
+    migrateStorageKey(undefined, "sber_tour", "quaestor_tour");
   });
 });

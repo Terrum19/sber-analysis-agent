@@ -17,7 +17,7 @@ import { migrateStorageKey } from "@/lib/storageMigration";
 import type { DashboardListItem } from "@/types/dashboard";
 
 const MAX_ITEMS = 5;
-const RECENT_DASHBOARDS_KEY = "questor_recent_dashboards";
+const RECENT_DASHBOARDS_KEY = "quaestor_recent_dashboards";
 const LEGACY_RECENT_DASHBOARDS_KEY = "sber_recent_dashboards";
 
 // Кэш списка недавних дашбордов в памяти и в sessionStorage, чтобы при переключении

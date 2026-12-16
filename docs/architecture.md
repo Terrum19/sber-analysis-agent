@@ -1,4 +1,4 @@
-# Архитектура Questor - Analytical Agent
+# Архитектура Quaestor - Analytical Agent
 
 ## Конвейер одного хода диалога
 

@@ -762,7 +762,7 @@ export const useSessionStore = create<SessionState>()(
         }),
     }),
     {
-      name: "questor_databases",
+      name: "quaestor_databases",
       storage: createJSONStorage(() => createMigratingStorage("sber_databases")),
       partialize: (state) => ({
         databases: state.databases.filter((d) => !d.demo && d.id !== "demo-sales-passport"),

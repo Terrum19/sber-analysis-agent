@@ -1,10 +1,10 @@
 /**
- * Логотип Questor (буква «Q» с аналитическим графиком и стрелкой тренда).
+ * Логотип Quaestor (буква «Q» с аналитическим графиком и стрелкой тренда).
  * Адаптируется к светлой и тёмной теме через CSS-переменные из globals.css.
  */
 import type { SVGProps } from "react";
 
-export default function QuestorLogo({
+export default function QuaestorLogo({
   size = 28,
   className,
   title,

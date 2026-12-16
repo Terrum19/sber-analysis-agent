@@ -1,4 +1,4 @@
-# Что и где лежит: структура репозитория Questor - Analytical Agent
+# Что и где лежит: структура репозитория Quaestor - Analytical Agent
 
 Документ описывает каждую папку и каждый файл репозитория: зачем он нужен
 и какую роль играет в системе. Обновляется при добавлении новых модулей.
@@ -8,7 +8,7 @@
 ## Корень
 
 ```
-questor-analytical-agent/
+quaestor-analytical-agent/
 ├── README.md              — что это, как поднять локально (одна команда)
 ├── CONTRIBUTING.md        — конвенции: как добавить тул, коннектор, промпт
 ├── Makefile               — make install / seed / hk-data / dev / up / up-gpu / test / lint / eval

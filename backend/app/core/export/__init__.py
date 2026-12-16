@@ -1,4 +1,4 @@
-"""Пакет app/core/export (Questor - Analytical Agent)."""
+"""Пакет app/core/export (Quaestor - Analytical Agent)."""
 
 from app.core.export.common import (
     extract_kpi_value,

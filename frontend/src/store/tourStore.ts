@@ -2,7 +2,7 @@
 
 /**
  * Состояние обучения (#309): статус, текущая фаза сквозного тура и показанные
- * контекстные подсказки. Хранится отдельно от uiStore (ключ questor_tour), чтобы не
+ * контекстные подсказки. Хранится отдельно от uiStore (ключ quaestor_tour), чтобы не
  * трогать миграции интерфейса. «Первый запуск» = в хранилище нет статуса.
  */
 import { create } from "zustand";
@@ -65,7 +65,7 @@ export const useTourStore = create<TourState>()(
       dismissHint: () => set({ hint: null }),
     }),
     {
-      name: "questor_tour",
+      name: "quaestor_tour",
       version: 2,
       // Набор шагов поменялся: незавершённый тур начинается с начала
       migrate: (persisted) => ({ ...(persisted as object), phase: "data" }) as TourState,

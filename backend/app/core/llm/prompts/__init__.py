@@ -1,1 +1,1 @@
-"""Пакет app/core/llm/prompts (Questor - Analytical Agent)."""
+"""Пакет app/core/llm/prompts (Quaestor - Analytical Agent)."""

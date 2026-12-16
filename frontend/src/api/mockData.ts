@@ -17,7 +17,7 @@ import type {
   UserMemoryPatchPayload,
 } from "@/types/datasource";
 
-const STORAGE_KEY = "questor_mock_dashboards_db";
+const STORAGE_KEY = "quaestor_mock_dashboards_db";
 const LEGACY_STORAGE_KEY = "sber_mock_dashboards_db";
 
 const DEFAULT_TILES: DashboardTile[] = [

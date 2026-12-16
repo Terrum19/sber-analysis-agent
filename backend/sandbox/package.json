@@ -1,5 +1,5 @@
 {
-  "name": "questor-agent-sandbox",
+  "name": "quaestor-agent-sandbox",
   "private": true,
   "type": "module",
   "dependencies": {

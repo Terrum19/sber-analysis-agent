@@ -521,7 +521,7 @@ export const useUiStore = create<UiState>()(
       },
     }),
     {
-      name: "questor_ui",
+      name: "quaestor_ui",
       version: 4,
       storage: createJSONStorage(() => createMigratingStorage("sber_ui")),
       partialize: (s) => ({

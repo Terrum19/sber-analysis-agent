@@ -70,7 +70,7 @@ export const useArtifactStore = create<ArtifactState>()(
       },
     }),
     {
-      name: "questor_artifacts",
+      name: "quaestor_artifacts",
       storage: createJSONStorage(() => createMigratingStorage("sber_artifacts")),
     },
   ),

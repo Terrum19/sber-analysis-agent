@@ -1,8 +1,8 @@
 # Запуск из релизного архива без сборки и без доступа в интернет.
 # Образы загружаются из архивов релиза:
-#   docker load -i questor-backend-<версия>.tar.gz
-#   docker load -i questor-frontend-<версия>.tar.gz
-#   QUESTOR_VERSION=<версия> docker compose -f docker-compose.release.yml up -d
+#   docker load -i quaestor-backend-<версия>.tar.gz
+#   docker load -i quaestor-frontend-<версия>.tar.gz
+#   QUAESTOR_VERSION=<версия> docker compose -f docker-compose.release.yml up -d
 # LLM — Ollama на хосте, как в docker-compose.yml (#167); без интернета модель
 # LLM_MODEL должна уже быть в этой Ollama. Ollama в контейнере — профиль ollama
 # (или ollama-gpu) и COMPOSE_LLM_BASE_URL=http://ollama:11434/v1; тогда образ
@@ -47,7 +47,7 @@ services:
               capabilities: [gpu]
 
   backend:
-    image: questor-backend:${QUESTOR_VERSION:?укажите QUESTOR_VERSION, например v0.1.0}
+    image: quaestor-backend:${QUAESTOR_VERSION:?укажите QUAESTOR_VERSION, например v0.1.0}
     env_file:
       - path: .env
         required: false
@@ -79,7 +79,7 @@ services:
         required: false
 
   frontend:
-    image: questor-frontend:${QUESTOR_VERSION:?укажите QUESTOR_VERSION, например v0.1.0}
+    image: quaestor-frontend:${QUAESTOR_VERSION:?укажите QUAESTOR_VERSION, например v0.1.0}
     ports:
       - "3000:3000"
     environment:

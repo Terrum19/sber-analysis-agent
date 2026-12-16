@@ -175,7 +175,7 @@ def sanitize_text(text: Any) -> str:
 class NumberedCanvas(canvas.Canvas):
     """Канвас с двухпроходным расчётом общего числа страниц для футера 'Страница X из Y'."""
 
-    report_title: str = "Questor - Analytical Agent • Аналитический отчёт"
+    report_title: str = "Quaestor - Analytical Agent • Аналитический отчёт"
     report_date: str = ""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -202,7 +202,7 @@ class NumberedCanvas(canvas.Canvas):
 
         page_w, page_h = getattr(self, "_pagesize", A4)
         doc_title = getattr(
-            self, "report_title", "Questor - Analytical Agent • Аналитический отчёт"
+            self, "report_title", "Quaestor - Analytical Agent • Аналитический отчёт"
         )
         doc_date = getattr(self, "report_date", "") or datetime.datetime.now().strftime("%d.%m.%Y")
 
@@ -501,7 +501,7 @@ class PdfExporter:
             "AnswerCanvas",
             (NumberedCanvas,),
             {
-                "report_title": f"Questor - Analytical Agent • {title_trunc}",
+                "report_title": f"Quaestor - Analytical Agent • {title_trunc}",
                 "report_date": datetime.datetime.now().strftime("%d.%m.%Y"),
             },
         )
@@ -689,7 +689,7 @@ class PdfExporter:
             "DashboardCanvas",
             (NumberedCanvas,),
             {
-                "report_title": f"Questor - Analytical Agent • {title_trunc}",
+                "report_title": f"Quaestor - Analytical Agent • {title_trunc}",
                 "report_date": dash_date_str,
             },
         )
@@ -710,7 +710,7 @@ class PdfExporter:
         source_name: str | None = None,
         database_name: str | None = None,
     ) -> list[Any]:
-        """Сформировать фирменную шапку дашборда с логотипом Questor и метаданными."""
+        """Сформировать фирменную шапку дашборда с логотипом Quaestor и метаданными."""
         if styles is None:
             styles = self._build_styles()
 
@@ -746,7 +746,7 @@ class PdfExporter:
                 [
                     self._build_logo(size=22),
                     Paragraph(
-                        f"<b>Questor - Analytical Agent</b> • {clean_title}",
+                        f"<b>Quaestor - Analytical Agent</b> • {clean_title}",
                         styles["HeaderTitle"],
                     ),
                     Paragraph(now_str, styles["HeaderDate"]),
@@ -974,7 +974,7 @@ class PdfExporter:
         return card
 
     def _build_logo(self, size: float = 22.0) -> Drawing:
-        """Сформировать векторный логотип Questor (буква «Q» с графиком и стрелкой тренда)."""
+        """Сформировать векторный логотип Quaestor (буква «Q» с графиком и стрелкой тренда)."""
         d = Drawing(size, size)
         scale = size / 240.0
 
@@ -1074,14 +1074,14 @@ class PdfExporter:
     def _build_header(
         self, title: str, printable_width: float, styles: dict[str, ParagraphStyle]
     ) -> list[Any]:
-        """Сформировать фирменную шапку отчёта с логотипом Questor и датой."""
+        """Сформировать фирменную шапку отчёта с логотипом Quaestor и датой."""
         now_str = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
         header_table = Table(
             [
                 [
                     self._build_logo(size=22),
                     Paragraph(
-                        f"<b>Questor - Analytical Agent</b> • {title}",
+                        f"<b>Quaestor - Analytical Agent</b> • {title}",
                         styles["HeaderTitle"],
                     ),
                     Paragraph(now_str, styles["HeaderDate"]),
