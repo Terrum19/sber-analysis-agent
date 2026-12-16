@@ -11,6 +11,7 @@ import copy
 import datetime
 import io
 import logging
+import math
 import os
 import re
 import xml.sax.saxutils
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image as PILImage
-from reportlab.graphics.shapes import Circle, Drawing, PolyLine
+from reportlab.graphics.shapes import Drawing, Polygon, PolyLine, Rect
 from reportlab.lib import colors
 from reportlab.lib.fonts import addMapping
 from reportlab.lib.pagesizes import A4
@@ -174,7 +175,7 @@ def sanitize_text(text: Any) -> str:
 class NumberedCanvas(canvas.Canvas):
     """Канвас с двухпроходным расчётом общего числа страниц для футера 'Страница X из Y'."""
 
-    report_title: str = "Sber AI BI Platform • Аналитический отчёт"
+    report_title: str = "Quaestor - Analytical Agent • Аналитический отчёт"
     report_date: str = ""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -200,7 +201,9 @@ class NumberedCanvas(canvas.Canvas):
         self.setFillColor(colors.HexColor("#64748B"))
 
         page_w, page_h = getattr(self, "_pagesize", A4)
-        doc_title = getattr(self, "report_title", "Sber AI BI Platform • Аналитический отчёт")
+        doc_title = getattr(
+            self, "report_title", "Quaestor - Analytical Agent • Аналитический отчёт"
+        )
         doc_date = getattr(self, "report_date", "") or datetime.datetime.now().strftime("%d.%m.%Y")
 
         self.drawString(36, 22, doc_title)
@@ -498,7 +501,7 @@ class PdfExporter:
             "AnswerCanvas",
             (NumberedCanvas,),
             {
-                "report_title": f"Sber AI BI Platform • {title_trunc}",
+                "report_title": f"Quaestor - Analytical Agent • {title_trunc}",
                 "report_date": datetime.datetime.now().strftime("%d.%m.%Y"),
             },
         )
@@ -686,7 +689,7 @@ class PdfExporter:
             "DashboardCanvas",
             (NumberedCanvas,),
             {
-                "report_title": f"Sber AI BI Platform • {title_trunc}",
+                "report_title": f"Quaestor - Analytical Agent • {title_trunc}",
                 "report_date": dash_date_str,
             },
         )
@@ -707,7 +710,7 @@ class PdfExporter:
         source_name: str | None = None,
         database_name: str | None = None,
     ) -> list[Any]:
-        """Сформировать фирменную шапку дашборда с логотипом Сбера и метаданными."""
+        """Сформировать фирменную шапку дашборда с логотипом Quaestor и метаданными."""
         if styles is None:
             styles = self._build_styles()
 
@@ -741,8 +744,11 @@ class PdfExporter:
         header_table = Table(
             [
                 [
-                    self._build_logo(size=18),
-                    Paragraph(f"<b>Sber AI BI</b> • {clean_title}", styles["HeaderTitle"]),
+                    self._build_logo(size=22),
+                    Paragraph(
+                        f"<b>Quaestor - Analytical Agent</b> • {clean_title}",
+                        styles["HeaderTitle"],
+                    ),
                     Paragraph(now_str, styles["HeaderDate"]),
                 ],
                 [
@@ -751,7 +757,7 @@ class PdfExporter:
                     "",
                 ],
             ],
-            colWidths=[24, printable_width - 24 - 110, 110],
+            colWidths=[26, printable_width - 26 - 110, 110],
         )
         header_table.setStyle(
             TableStyle(
@@ -967,27 +973,100 @@ class PdfExporter:
         card.append(KeepTogether(header_block + content_block))
         return card
 
-    def _build_logo(self, size: float = 18.0) -> Drawing:
-        """Сформировать фирменный векторный логотип Сбера (зелёный круг с белой галочкой)."""
+    def _build_logo(self, size: float = 22.0) -> Drawing:
+        """Сформировать векторный логотип Quaestor (буква «Q» с графиком и стрелкой тренда)."""
         d = Drawing(size, size)
-        cx = size / 2.0
-        cy = size / 2.0
-        r = size / 2.0
-        # Фирменный зелёный круг Сбера
-        d.add(Circle(cx, cy, r, fillColor=colors.HexColor("#21A038"), strokeColor=None))
-        # Белая галочка
-        scale = size / 20.0
+        scale = size / 240.0
+
+        def _annular_arc(start_deg: float, end_deg: float, steps: int, fill_hex: str) -> Polygon:
+            cx, cy, r_out, r_in = 120.0, 116.0, 76.0, 46.0
+            pts: list[float] = []
+            for i in range(steps + 1):
+                angle = math.radians(start_deg + (end_deg - start_deg) * i / steps)
+                pts.extend(
+                    [
+                        (cx + r_out * math.cos(angle)) * scale,
+                        (240.0 - (cy + r_out * math.sin(angle))) * scale,
+                    ]
+                )
+            for i in range(steps, -1, -1):
+                angle = math.radians(start_deg + (end_deg - start_deg) * i / steps)
+                pts.extend(
+                    [
+                        (cx + r_in * math.cos(angle)) * scale,
+                        (240.0 - (cy + r_in * math.sin(angle))) * scale,
+                    ]
+                )
+            return Polygon(
+                pts,
+                fillColor=colors.HexColor(fill_hex),
+                strokeColor=None,
+                strokeWidth=0,
+            )
+
+        # Кольцо буквы Q (светлая тема для белого листа PDF)
+        d.add(_annular_arc(62.0, 325.0, 64, "#0F172A"))
+        d.add(_annular_arc(-27.0, 28.0, 24, "#10B981"))
+
+        # Три столбца графика внутри кольца
+        for x, y, w, h, fill_hex in (
+            (93.0, 122.0, 13.0, 22.0, "#94A3B8"),
+            (113.5, 109.0, 13.0, 35.0, "#0D9488"),
+            (134.0, 94.0, 13.0, 50.0, "#10B981"),
+        ):
+            d.add(
+                Rect(
+                    x * scale,
+                    (240.0 - y - h) * scale,
+                    w * scale,
+                    h * scale,
+                    rx=3.5 * scale,
+                    ry=3.5 * scale,
+                    fillColor=colors.HexColor(fill_hex),
+                    strokeColor=None,
+                    strokeWidth=0,
+                )
+            )
+
+        # Стрелка восходящего тренда
+        ink = colors.HexColor("#0F172A")
         d.add(
             PolyLine(
                 [
-                    (5.5 * scale, 9.5 * scale),
-                    (9.0 * scale, 6.0 * scale),
-                    (14.5 * scale, 14.0 * scale),
+                    (96.0 * scale, (240.0 - 113.0) * scale),
+                    (118.0 * scale, (240.0 - 100.0) * scale),
+                    (141.0 * scale, (240.0 - 82.0) * scale),
                 ],
-                strokeColor=colors.white,
-                strokeWidth=2.0 * scale,
+                strokeColor=ink,
+                strokeWidth=4.5 * scale,
                 strokeLineCap=1,
                 strokeLineJoin=1,
+            )
+        )
+        d.add(
+            PolyLine(
+                [
+                    (131.5 * scale, (240.0 - 82.0) * scale),
+                    (142.0 * scale, (240.0 - 81.0) * scale),
+                    (140.0 * scale, (240.0 - 91.5) * scale),
+                ],
+                strokeColor=ink,
+                strokeWidth=4.5 * scale,
+                strokeLineCap=1,
+                strokeLineJoin=1,
+            )
+        )
+
+        # Хвостик буквы Q
+        d.add(
+            PolyLine(
+                [
+                    (144.0 * scale, (240.0 - 140.0) * scale),
+                    (194.0 * scale, (240.0 - 190.0) * scale),
+                ],
+                strokeColor=colors.HexColor("#10B981"),
+                strokeWidth=22.0 * scale,
+                strokeLineCap=1,
             )
         )
         return d
@@ -995,17 +1074,20 @@ class PdfExporter:
     def _build_header(
         self, title: str, printable_width: float, styles: dict[str, ParagraphStyle]
     ) -> list[Any]:
-        """Сформировать фирменную шапку отчёта с логотипом Сбера и датой."""
+        """Сформировать фирменную шапку отчёта с логотипом Quaestor и датой."""
         now_str = datetime.datetime.now().strftime("%d.%m.%Y, %H:%M")
         header_table = Table(
             [
                 [
-                    self._build_logo(size=18),
-                    Paragraph(f"<b>Sber AI BI</b> • {title}", styles["HeaderTitle"]),
+                    self._build_logo(size=22),
+                    Paragraph(
+                        f"<b>Quaestor - Analytical Agent</b> • {title}",
+                        styles["HeaderTitle"],
+                    ),
                     Paragraph(now_str, styles["HeaderDate"]),
                 ]
             ],
-            colWidths=[24, printable_width - 24 - 110, 110],
+            colWidths=[26, printable_width - 26 - 110, 110],
         )
         header_table.setStyle(
             TableStyle(

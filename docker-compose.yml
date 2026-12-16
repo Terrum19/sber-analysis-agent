@@ -53,7 +53,7 @@ services:
 
   backend:
     build: ./backend
-    image: sber-backend:local
+    image: quaestor-backend:local
     env_file:
       - path: .env
         required: false
@@ -143,7 +143,7 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: http://backend:8000
-    image: sber-frontend:local
+    image: quaestor-frontend:local
     ports:
       - "3000:3000"
     environment:

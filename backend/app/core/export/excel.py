@@ -1,7 +1,7 @@
 """Экспорт исследований и дашбордов в Excel (openpyxl).
 
 Поддерживает:
-1. Одиночные исследования/таблицы: карточка запроса, фирменная палитра Сбера,
+1. Одиночные исследования/таблицы: карточка запроса, фирменная зелёная палитра,
    автоширина колонок, числовые форматы, автофильтр, фиксация шапки,
    детерминированный подбор диаграмм по Vega-Lite encoding или данным.
 2. Дашборды: титульный лист «Сводка» с крупными KPI-карточками, оглавлением
@@ -39,10 +39,10 @@ from app.core.export.common import (
 
 logger = logging.getLogger(__name__)
 
-# Фирменная палитра Сбера
-SBER_GREEN = "088434"
-SBER_LIGHT_GREEN = "21A038"
-SBER_BG_MINT = "F0F7F1"
+# Фирменная зелёная палитра
+BRAND_GREEN = "088434"
+BRAND_LIGHT_GREEN = "21A038"
+BRAND_BG_MINT = "F0F7F1"
 ZEBRA_FILL_COLOR = "F7FAF7"
 BORDER_COLOR = "D9D9D9"
 KPI_BORDER_COLOR = "D0DED1"
@@ -51,7 +51,7 @@ TEXT_MUTED = "555555"
 FONT_NAME = "Calibri"
 
 HEADER_FONT = Font(name=FONT_NAME, size=11, bold=True, color="FFFFFF")
-HEADER_FILL = PatternFill("solid", fgColor=SBER_GREEN)
+HEADER_FILL = PatternFill("solid", fgColor=BRAND_GREEN)
 
 ZEBRA_FILL = PatternFill("solid", fgColor=ZEBRA_FILL_COLOR)
 NO_FILL = PatternFill(fill_type=None)
@@ -406,7 +406,7 @@ class ExcelExporter:
             if headline:
                 clean_h = sanitize_excel_text(headline)
                 cell = ws.cell(row=cur_row, column=1, value=clean_h)
-                cell.font = Font(name=FONT_NAME, size=14, bold=True, color=SBER_GREEN)
+                cell.font = Font(name=FONT_NAME, size=14, bold=True, color=BRAND_GREEN)
                 cell.alignment = Alignment(wrap_text=True)
                 cur_row += 1
 
@@ -511,7 +511,7 @@ class ExcelExporter:
         # 1. Шапка листа «Сводка»
         clean_dash_title = sanitize_excel_text(dashboard.title)
         cell = summary_ws.cell(row=1, column=1, value=clean_dash_title)
-        cell.font = Font(name=FONT_NAME, size=16, bold=True, color=SBER_GREEN)
+        cell.font = Font(name=FONT_NAME, size=16, bold=True, color=BRAND_GREEN)
 
         formatted_date = datetime.fromtimestamp(dashboard.created_at).strftime("%d.%m.%Y %H:%M")
         source_label = database_name or session_title or source_name
@@ -551,7 +551,7 @@ class ExcelExporter:
             kpi_title_cell = summary_ws.cell(
                 row=cur_row, column=1, value="Ключевые показатели (KPI)"
             )
-            kpi_title_cell.font = Font(name=FONT_NAME, size=12, bold=True, color=SBER_GREEN)
+            kpi_title_cell.font = Font(name=FONT_NAME, size=12, bold=True, color=BRAND_GREEN)
             cur_row += 1
 
             cards_per_row = 4
@@ -574,7 +574,7 @@ class ExcelExporter:
                     end_column=end_col,
                 )
                 val_cell = summary_ws.cell(row=card_top_row, column=start_col, value=val_str)
-                val_cell.font = Font(name=FONT_NAME, size=18, bold=True, color=SBER_GREEN)
+                val_cell.font = Font(name=FONT_NAME, size=18, bold=True, color=BRAND_GREEN)
                 val_cell.alignment = Alignment(horizontal="center", vertical="center")
 
                 summary_ws.merge_cells(
@@ -588,7 +588,7 @@ class ExcelExporter:
                 lbl_cell.font = Font(name=FONT_NAME, size=9, bold=False, color=TEXT_MUTED)
                 lbl_cell.alignment = Alignment(horizontal="center", vertical="center")
 
-                card_fill = PatternFill("solid", fgColor=SBER_BG_MINT)
+                card_fill = PatternFill("solid", fgColor=BRAND_BG_MINT)
                 for r_idx in range(card_top_row, card_top_row + 3):
                     for c_idx in range(start_col, end_col + 1):
                         c = summary_ws.cell(row=r_idx, column=c_idx)
@@ -600,7 +600,7 @@ class ExcelExporter:
 
         # 3. Реестр плиток дашборда (Состав)
         cat_header_cell = summary_ws.cell(row=cur_row, column=1, value="Состав дашборда")
-        cat_header_cell.font = Font(name=FONT_NAME, size=12, bold=True, color=SBER_GREEN)
+        cat_header_cell.font = Font(name=FONT_NAME, size=12, bold=True, color=BRAND_GREEN)
         cur_row += 1
 
         headers = ["№", "Название плитки", "Тип", "Инсайт / Описание", "Переход к данным"]
@@ -671,7 +671,7 @@ class ExcelExporter:
             if target_sheet:
                 c_link.value = "Открыть лист →"
                 c_link.hyperlink = f"#'{target_sheet}'!A1"
-                c_link.font = Font(name=FONT_NAME, size=10, color=SBER_GREEN, underline="single")
+                c_link.font = Font(name=FONT_NAME, size=10, color=BRAND_GREEN, underline="single")
                 c_link.alignment = Alignment(horizontal="center", vertical="center")
             else:
                 c_link.value = "Сводка"
@@ -693,11 +693,11 @@ class ExcelExporter:
 
             clean_tile_title = sanitize_excel_text(tile.title)
             t_cell = ws.cell(row=1, column=1, value=clean_tile_title)
-            t_cell.font = Font(name=FONT_NAME, size=14, bold=True, color=SBER_GREEN)
+            t_cell.font = Font(name=FONT_NAME, size=14, bold=True, color=BRAND_GREEN)
 
             back_cell = ws.cell(row=2, column=1, value="← Вернуться в Сводку")
             back_cell.hyperlink = "#'Сводка'!A1"
-            back_cell.font = Font(name=FONT_NAME, size=10, color=SBER_GREEN, underline="single")
+            back_cell.font = Font(name=FONT_NAME, size=10, color=BRAND_GREEN, underline="single")
 
             tile_cur_row = 3
             if tile.insight:
