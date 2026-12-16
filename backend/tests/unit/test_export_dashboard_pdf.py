@@ -91,6 +91,8 @@ def test_export_dashboard_pdf_full_structure(tmp_path: Path) -> None:
     full_text = "".join([page.extract_text() or "" for page in reader.pages])
 
     assert "Квартальный дашборд продаж" in full_text
+    assert "Quaestor - Analytical Agent" in full_text
+    assert "Sber AI BI" not in full_text
     assert "Анализ продаж за квартал" in full_text
     assert "orders.csv" in full_text
     assert "Всего плиток: 3" in full_text

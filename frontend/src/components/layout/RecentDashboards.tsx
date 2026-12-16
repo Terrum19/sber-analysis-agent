@@ -13,16 +13,20 @@ import { useCanvasStore } from "@/store/canvasStore";
 import { useSessionStore } from "@/store/sessionStore";
 import { useT } from "@/i18n/useT";
 import Icon from "@/components/ui/Icon";
+import { migrateStorageKey } from "@/lib/storageMigration";
 import type { DashboardListItem } from "@/types/dashboard";
 
 const MAX_ITEMS = 5;
+const RECENT_DASHBOARDS_KEY = "quaestor_recent_dashboards";
+const LEGACY_RECENT_DASHBOARDS_KEY = "sber_recent_dashboards";
 
 // Кэш списка недавних дашбордов в памяти и в sessionStorage, чтобы при переключении
 // вкладок блок не исчезал на 50 мс и не толкал базы данных и сессии вниз (устранение CLS/дёргания)
 let cachedRecentDashboards: DashboardListItem[] = [];
 if (typeof window !== "undefined") {
   try {
-    const raw = sessionStorage.getItem("sber_recent_dashboards");
+    migrateStorageKey(sessionStorage, LEGACY_RECENT_DASHBOARDS_KEY, RECENT_DASHBOARDS_KEY);
+    const raw = sessionStorage.getItem(RECENT_DASHBOARDS_KEY);
     if (raw) cachedRecentDashboards = JSON.parse(raw);
   } catch {}
 }
@@ -82,7 +86,7 @@ export default function RecentDashboards() {
         if (!areDashboardsEqual(cachedRecentDashboards, sorted)) {
           cachedRecentDashboards = sorted;
           try {
-            sessionStorage.setItem("sber_recent_dashboards", JSON.stringify(sorted));
+            sessionStorage.setItem(RECENT_DASHBOARDS_KEY, JSON.stringify(sorted));
           } catch {}
           setItems(sorted);
         }

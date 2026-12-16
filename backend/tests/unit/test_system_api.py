@@ -451,3 +451,10 @@ def test_ping_llm_auth_error_is_not_ok(test_system_client):
         data = client.post("/api/system/ping-llm").json()
         assert data["status"] == "unreachable"
         assert "HTTP 401" in data["error"]
+
+
+def test_app_branding_and_system_prompt():
+    from app.core.llm.prompts.system_analyst import SYSTEM_ANALYST
+
+    assert app.title == "Quaestor - Analytical Agent"
+    assert "Quaestor - Analytical Agent" in SYSTEM_ANALYST

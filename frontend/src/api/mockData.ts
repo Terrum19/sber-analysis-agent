@@ -6,6 +6,7 @@
  * - Реестр демонстрационных дашбордов с KPI и графиками VegaLite/ECharts
  * - Пересчёт и сохранение снимков в памяти/localStorage
  */
+import { migrateStorageKey } from "@/lib/storageMigration";
 import type { DashboardConfig, DashboardListItem, DashboardTile } from "@/types/dashboard";
 import type { ChatStreamEvent, ProgressPayload, ReviewCheckId } from "@/types/chat";
 import type {
@@ -16,7 +17,8 @@ import type {
   UserMemoryPatchPayload,
 } from "@/types/datasource";
 
-const STORAGE_KEY = "sber_mock_dashboards_db";
+const STORAGE_KEY = "quaestor_mock_dashboards_db";
+const LEGACY_STORAGE_KEY = "sber_mock_dashboards_db";
 
 const DEFAULT_TILES: DashboardTile[] = [
   {
@@ -116,6 +118,7 @@ const INITIAL_MOCK_DASHBOARDS: DashboardConfig[] = [
 function getStoredDashboards(): DashboardConfig[] {
   if (typeof window === "undefined") return INITIAL_MOCK_DASHBOARDS;
   try {
+    migrateStorageKey(window.localStorage, LEGACY_STORAGE_KEY, STORAGE_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch {

@@ -39,7 +39,7 @@ jobs:
         with:
           context: backend
           load: true
-          tags: sber-backend:${{ env.VERSION }}
+          tags: quaestor-backend:${{ env.VERSION }}
           cache-from: type=gha,scope=backend
 
       - name: Build frontend image
@@ -48,22 +48,22 @@ jobs:
           context: frontend
           build-args: NEXT_PUBLIC_API_URL=http://backend:8000
           load: true
-          tags: sber-frontend:${{ env.VERSION }}
+          tags: quaestor-frontend:${{ env.VERSION }}
           cache-from: type=gha,scope=frontend
 
       - name: Assemble bundle
         run: |
           dist="$RUNNER_TEMP/dist"
-          bundle="$RUNNER_TEMP/sber-analytical-agent-$VERSION"
+          bundle="$RUNNER_TEMP/quaestor-analytical-agent-$VERSION"
           mkdir -p "$dist" "$bundle"
-          docker save "sber-backend:$VERSION" | gzip > "$dist/sber-backend-$VERSION.tar.gz"
-          docker save "sber-frontend:$VERSION" | gzip > "$dist/sber-frontend-$VERSION.tar.gz"
+          docker save "quaestor-backend:$VERSION" | gzip > "$dist/quaestor-backend-$VERSION.tar.gz"
+          docker save "quaestor-frontend:$VERSION" | gzip > "$dist/quaestor-frontend-$VERSION.tar.gz"
           cp docker-compose.release.yml .env.example "$bundle/"
           # Монтируется в сервисы Ollama; без него Docker создаёт на его месте каталог.
           cp --parents infra/ollama/entrypoint.sh "$bundle/"
           cp -r data "$bundle/data"
-          tar -czf "$dist/sber-analytical-agent-$VERSION.tar.gz" -C "$RUNNER_TEMP" \
-            "sber-analytical-agent-$VERSION"
+          tar -czf "$dist/quaestor-analytical-agent-$VERSION.tar.gz" -C "$RUNNER_TEMP" \
+            "quaestor-analytical-agent-$VERSION"
           (cd "$dist" && sha256sum ./*.tar.gz > SHA256SUMS)
           ls -lh "$dist"
 

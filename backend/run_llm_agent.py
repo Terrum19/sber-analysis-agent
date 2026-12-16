@@ -14,8 +14,9 @@
 import asyncio
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, "/home/terrum/Desktop/Jupyter/sberAnalyticalAgent/backend")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.core.agent.orchestrator import AgentOrchestrator
 from app.core.agent.planner import StepPlanner

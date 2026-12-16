@@ -4,7 +4,7 @@
  * Подстановки: {name} в строке заменяется значением vars.name.
  */
 const ru = {
-  "brand": "Sber BI Agent",
+  "brand": "Quaestor",
 
   "sidebar.uploadCsv": "Загрузка CSV",
   "sidebar.connectDb": "Подключение базы данных",
@@ -164,7 +164,7 @@ const ru = {
   "chat.showOnPanel": "Показать на панели",
   "chat.openInTab": "Открыть во вкладке",
 
-  "welcome.title": "Аналитический агент",
+  "welcome.title": "Quaestor - Analytical Agent",
   "welcome.intro":
     "Диалог с данными, визуализации и дашборды. Загрузите базу данных, откройте в ней сессию и задавайте вопросы — агент построит запросы, графики и выводы.",
   "welcome.start": "Начало",
@@ -819,7 +819,7 @@ const ru = {
   "system.sandboxAvailable": "Доступна",
   "system.sandboxNotInstalled": "Не установлена (активен fallback)",
   "tour.welcome.eyebrow": "Быстрый старт",
-  "tour.welcome.title": "Добро пожаловать в Аналитического агента",
+  "tour.welcome.title": "Добро пожаловать в Quaestor - Analytical Agent",
   "tour.welcome.text": "ИИ-аналитик для ваших данных: подключите таблицу или базу, спросите обычным языком и получите расчёты, графики и дашборды. Покажем всё на ваших собственных данных, это займёт пару минут.",
   "tour.welcome.s1": "Подключим данные",
   "tour.welcome.s2": "Зададим вопрос",
@@ -915,7 +915,7 @@ const ru = {
 export type MessageKey = keyof typeof ru;
 
 const en: Record<MessageKey, string> = {
-  "brand": "Sber BI Agent",
+  "brand": "Quaestor",
 
   "sidebar.uploadCsv": "Upload CSV",
   "sidebar.connectDb": "Connect database",
@@ -1075,7 +1075,7 @@ const en: Record<MessageKey, string> = {
   "chat.showOnPanel": "Show on panel",
   "chat.openInTab": "Open in tab",
 
-  "welcome.title": "Analytics agent",
+  "welcome.title": "Quaestor - Analytical Agent",
   "welcome.intro":
     "Talk to your data, get charts and dashboards. Load a database, open a session in it and ask questions — the agent writes the queries, charts and takeaways.",
   "welcome.start": "Start",
@@ -1730,7 +1730,7 @@ const en: Record<MessageKey, string> = {
   "system.sandboxAvailable": "Available",
   "system.sandboxNotInstalled": "Not installed (fallback active)",
   "tour.welcome.eyebrow": "Quick start",
-  "tour.welcome.title": "Welcome to the Analytical Agent",
+  "tour.welcome.title": "Welcome to Quaestor - Analytical Agent",
   "tour.welcome.text": "An AI analyst for your data: connect a table or a database, ask in plain language and get calculations, charts and dashboards. We will show it all on your own data, it takes a couple of minutes.",
   "tour.welcome.s1": "Connect data",
   "tour.welcome.s2": "Ask a question",

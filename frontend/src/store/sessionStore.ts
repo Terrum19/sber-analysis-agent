@@ -8,6 +8,7 @@
  */
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { createMigratingStorage } from "@/lib/storageMigration";
 import { closeClarify, closeInterrupted, closeReview } from "@/types/chat";
 import type { DashboardTile } from "@/types/dashboard";
 import type {
@@ -761,8 +762,8 @@ export const useSessionStore = create<SessionState>()(
         }),
     }),
     {
-      name: "sber_databases",
-      storage: createJSONStorage(() => (typeof window !== "undefined" ? localStorage : ({} as any))),
+      name: "quaestor_databases",
+      storage: createJSONStorage(() => createMigratingStorage("sber_databases")),
       partialize: (state) => ({
         databases: state.databases.filter((d) => !d.demo && d.id !== "demo-sales-passport"),
         collapsedDatabases: state.collapsedDatabases,

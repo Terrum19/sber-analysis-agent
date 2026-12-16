@@ -11,7 +11,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-PY="${PY:-$REPO/../sberAnalyticalAgent/backend/.venv/bin/python}"
+PY="${PY:-$REPO/.venv/bin/python}"
 QUESTIONS="${QUESTIONS:-$HERE/questions/demo_events.txt}"
 CSV="${CSV:-$REPO/data/sample_datasets/demo_events.csv}"
 # Свободный порт: занятый старым прокси порт молча отдал бы трафик чужому логу.
